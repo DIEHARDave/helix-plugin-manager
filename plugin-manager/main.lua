@@ -166,6 +166,11 @@ function flsun.load()
     if not res then
         return nil, "FLSUN_Updater too old for this screen, update it (" .. tostring(err) .. ")"
     end
+    if type(res) ~= "table" or res.ready == nil then
+        local keys = {}
+        if type(res) == "table" then for k in pairs(res) do keys[#keys + 1] = tostring(k) end end
+        helix.log.info("server.flsun_plugins.list answered " .. type(res) .. " {" .. table.concat(keys, ",") .. "}")
+    end
     if not res.ready then return nil, "FLSUN_Updater is still setting up; try again in a minute" end
     local found = {}
     for _, p in ipairs(res.plugins or {}) do
