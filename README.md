@@ -14,6 +14,8 @@ The setting "List Zmod's own plugins" hides the plugins from `github.com/ghzserg
 
 Changes are refused while a print is running or paused, and while Klipper is not ready.
 
+HelixScreen itself (`helixscreen`) is never listed and can never be switched from this screen, so the screen cannot turn itself off. Use Zmod's `PLUGINS` menu for it.
+
 ## Install
 
 1. Add this to `mod_data/user.moonraker.conf`:

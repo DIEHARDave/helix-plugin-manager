@@ -21,6 +21,12 @@ local CONF_FILES = {
 local PLUGINS_CFG = "mod_data/plugins.cfg"
 -- This plugin's own Zmod name: turning it off removes this screen plugin.
 local SELF = "zmod_helixplugins"
+-- Never offered for switching: turning these off from this screen would take
+-- the screen itself away. Matched case-insensitively.
+local PROTECTED = {helixscreen = true, ["helix-screen"] = true, helix = true}
+local function protected(name)
+    return PROTECTED[name:lower()] == true
+end
 -- Names that reach G-code: what Zmod's plugin folders use, nothing else.
 local NAME_PATTERN = "^[%w][%w_%.%-]*$"
 local NAME_MAX = 64
@@ -152,14 +158,15 @@ local function load()
 
     local found = {}
     for name, s in pairs(sections) do
-        if s.type == "git_repo" and s.path and s.path:find("/mod_data/plugins/", 1, true) then
+        if s.type == "git_repo" and s.path and s.path:find("/mod_data/plugins/", 1, true)
+                and not protected(name) then
             found[name] = {name = name, enabled = enabled[name] == true,
                            owner = owner_of(s.origin), known = true}
         end
     end
     -- On without an update entry (installed by hand): it can still be turned off.
     for name in pairs(enabled) do
-        if not found[name] then
+        if not found[name] and not protected(name) then
             found[name] = {name = name, enabled = true, owner = "", known = false}
         end
     end
@@ -184,6 +191,7 @@ local function refuse_reason()
 end
 
 local function switch(name, enable)
+    if protected(name) then return end   -- last check before G-code
     busy = name
     render()
     local verb = enable and "ENABLE_PLUGIN" or "DISABLE_PLUGIN"
@@ -201,6 +209,10 @@ end
 function ask_toggle(name)
     local p = plugins[name]
     if not p then return end
+    if protected(name) then
+        helix.ui.toast(name .. " runs this screen: switch it in Zmod's PLUGINS menu instead", "warning")
+        return
+    end
     if not (name:match(NAME_PATTERN) and #name <= NAME_MAX) then
         helix.ui.toast("Unusual plugin name, not sent: " .. name, "error")
         return
