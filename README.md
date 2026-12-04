@@ -20,7 +20,7 @@ It works with the printer's own plugin manager:
 | Printer | Plugin manager | Turning a plugin on or off |
 |---|---|---|
 | Zmod (AD5M, AD5X, Creator 5 Pro) | Zmod | Runs Zmod's `ENABLE_PLUGIN NAME=<name>` / `DISABLE_PLUGIN NAME=<name>`, as if typed in the console. Zmod restarts Klipper after each change. |
-| FLSun T1 | [FLSUN_Updater](https://github.com/DIEHARDave/FLSUN_Updater) | Sets the plugin to yes or no in `flsun_plugins.cfg` through FLSUN_Updater's `server.flsun_plugins.set`. FLSUN_Updater installs or removes it in the background, after any print. |
+| FLSun T1 | [FLSUN_Updater](https://github.com/DIEHARDave/deltakit-updater) | Sets the plugin to yes or no in `flsun_plugins.cfg` through FLSUN_Updater's `server.flsun_plugins.set`. FLSUN_Updater installs or removes it in the background, after any print. |
 | Snapmaker U1 | [Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware)'s Firmware Config | Picks another option for a Firmware Config setting, through this plugin's `paxx_settings` Moonraker component. Firmware Config runs that option's script in the background, as its web page does. |
 | Kiln OS | Kiln | Not needed: Kiln's screen has Settings > Printer > Plugins. |
 
