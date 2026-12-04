@@ -1,46 +1,61 @@
-# Zmod Plugins for HelixScreen
+# Printer Plugins for HelixScreen
 
-A HelixScreen screen plugin for Zmod printers (AD5M, AD5X, Creator 5 Pro). It lists the Zmod plugins on the printer and turns them on or off from the touch screen.
+A HelixScreen screen plugin that lists the printer's plugins and turns them on or off from the touch screen. It works with the printer's own plugin manager:
 
-It runs Zmod's own commands, `ENABLE_PLUGIN NAME=<name>` and `DISABLE_PLUGIN NAME=<name>`, so the result is the same as typing them in the Mainsail or Fluidd console. Zmod restarts Klipper after each change.
+| Printer | Plugin manager | Turning a plugin on or off |
+|---|---|---|
+| Zmod (AD5M, AD5X, Creator 5 Pro) | Zmod | Runs Zmod's `ENABLE_PLUGIN NAME=<name>` / `DISABLE_PLUGIN NAME=<name>`, as if typed in the console. Zmod restarts Klipper after each change. |
+| FLSun T1 | [FLSUN_Updater](https://github.com/DIEHARDave/FLSUN_Updater) | Sets the plugin to yes or no in `flsun_plugins.cfg` through FLSUN_Updater's `server.flsun_plugins.set`. FLSUN_Updater installs or removes it in the background, after any print. |
+| Kiln OS | Kiln | Not needed: Kiln's screen has Settings > Printer > Plugins. |
 
-## What it lists
+HelixScreen itself (`helixscreen`) is never listed and can never be switched from this screen, so the screen can't turn itself off. Use the `PLUGINS` window in Mainsail or Fluidd for it.
+
+## Zmod
 
 - **Plugins:** each `[update_manager <name>]` entry of type `git_repo` whose path is in `mod_data/plugins/`. It reads `moonraker.conf`, `mod_data/extra_plugins.moonraker.conf`, `mod_data/plugins.moonraker.conf` and `mod_data/user.moonraker.conf`. These entries are the plugins that `ENABLE_PLUGIN` accepts.
 - **On or off:** a plugin is on when `mod_data/plugins.cfg` has an `[include plugins/<name>/...]` line for it.
-- **On (no update entry):** a plugin that is on in `plugins.cfg` but has no update entry. You can still turn it off.
+- **"no update entry":** a plugin that is on in `plugins.cfg` but has no update entry. You can still turn it off.
+- The setting "Zmod: list Zmod's own plugins" hides the plugins from `github.com/ghzserg` that are off.
+- Changes are refused while a print is running or paused, and while Klipper is not ready.
 
-The setting "List Zmod's own plugins" hides the plugins from `github.com/ghzserg` that are off.
-
-Changes are refused while a print is running or paused, and while Klipper is not ready.
-
-HelixScreen itself (`helixscreen`) is never listed and can never be switched from this screen, so the screen cannot turn itself off. Use Zmod's `PLUGINS` menu for it.
-
-## Install
+### Install on Zmod
 
 1. Add this to `mod_data/user.moonraker.conf`:
 
    ```ini
-   [update_manager zmod_helixplugins]
+   [update_manager helix-plugin-manager]
    type: git_repo
    channel: stable
-   path: /root/printer_data/config/mod_data/plugins/zmod_helixplugins
-   origin: https://github.com/DIEHARDave/zmod_helixplugins.git
+   path: /root/printer_data/config/mod_data/plugins/helix-plugin-manager
+   origin: https://github.com/DIEHARDave/helix-plugin-manager.git
    is_system_service: False
    primary_branch: main
    ```
 
 2. Restart Moonraker.
-3. Run `ENABLE_PLUGIN NAME=zmod_helixplugins` in the console. It links `helixscreen/plugins/zmod-plugins` to the plugin's folder.
-4. On the screen, go to **Settings > Plugins > Zmod Plugins** and turn it on. The plugin asks for the G-code and Moonraker permissions.
-5. Open the list from the plugin's settings, or add the **Zmod Plugins** home tile.
+3. Run `ENABLE_PLUGIN NAME=helix-plugin-manager` in the console. It links `helixscreen/plugins/plugin-manager` to the plugin's folder.
 
-`DISABLE_PLUGIN NAME=zmod_helixplugins` removes the link.
+`DISABLE_PLUGIN NAME=helix-plugin-manager` removes the link.
+
+## FLSun T1 (FLSUN_Updater)
+
+The list shows every plugin in `flsun_plugins.cfg`. The state column shows "Installing..." or "Removing..." while FLSUN_Updater works; the list follows it while it is open.
+
+Needs an FLSUN_Updater with the `server.flsun_plugins.list` and `server.flsun_plugins.set` endpoints.
+
+### Install on the T1
+
+Run `ENABLE_PLUGIN NAME=helix-plugin-manager` in the console, or set `helix-plugin-manager: yes` in `flsun_plugins.cfg`.
+
+## Then, on the screen
+
+1. Go to **Settings > Plugins > Printer Plugins** and turn it on. The plugin asks for the G-code and Moonraker permissions.
+2. Open the list from the plugin's settings, or add the **Printer Plugins** home tile.
 
 ## Permissions
 
-- `gcode`: to send `ENABLE_PLUGIN` and `DISABLE_PLUGIN`.
-- `moonraker_write`: to read `plugins.cfg` and the Moonraker config files through Moonraker's file API. The plugin never writes them.
+- `gcode`: Zmod's `ENABLE_PLUGIN` and `DISABLE_PLUGIN`.
+- `moonraker_write`: reading Zmod's config files through Moonraker's file API (the plugin never writes them), and FLSUN_Updater's `server.flsun_plugins.set`.
 
 ## License
 

@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<component>
+  <!-- The plugin list (full-screen overlay). A row tap asks, then runs
+       ENABLE_PLUGIN or DISABLE_PLUGIN; Zmod restarts Klipper after it; FLSUN_Updater installs or removes it in the background. -->
+  <view extends="overlay_panel" title="Printer Plugins" bg_color="#card_bg">
+    <lv_obj name="plugin-manager__page_content"
+            width="100%" flex_grow="1" style_pad_all="#space_md" style_pad_gap="#space_sm" flex_flow="column"
+            scrollable="false">
+      <lv_obj name="plugin-manager__head"
+              width="100%" height="content" flex_flow="row" style_pad_all="0" style_pad_gap="#space_sm"
+              style_flex_cross_place="center" scrollable="false" style_bg_opa="0" style_border_width="0">
+        <text_small name="plugin-manager__status" bind_text="plugin-manager__status" flex_grow="1"/>
+        <lv_button name="plugin-manager__btn_refresh" height="content" style_pad_all="#space_xs">
+          <event_cb trigger="clicked" callback="plugin_event" user_data="plugin-manager__refresh"/>
+          <lv_label text="Refresh" style_text_font="#font_small" style_text_color="#text"/>
+        </lv_button>
+      </lv_obj>
+      <ui_card name="plugin-manager__list_card"
+               width="100%" flex_grow="1" style_pad_all="#space_xs">
+        <plugin_table name="plugin-manager__list"/>
+      </ui_card>
+      <text_xs name="plugin-manager__hint" bind_text="plugin-manager__hint"/>
+    </lv_obj>
+  </view>
+</component>

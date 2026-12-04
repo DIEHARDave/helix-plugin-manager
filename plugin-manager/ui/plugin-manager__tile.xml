@@ -4,9 +4,9 @@
   <view extends="lv_obj"
         width="100%" height="100%" clickable="true" style_pad_all="#space_sm" style_pad_gap="#space_xxs"
         flex_flow="column" style_flex_main_place="center" style_flex_cross_place="center" scrollable="false">
-    <event_cb trigger="clicked" callback="plugin_event" user_data="zmod-plugins__open"/>
-    <icon name="zmod-plugins__glyph" src="puzzle_outline" size="md" variant="secondary"/>
-    <text_small name="zmod-plugins__tile_title" text="Zmod Plugins"/>
-    <text_xs name="zmod-plugins__tile_line" bind_text="zmod-plugins__tile_line"/>
+    <event_cb trigger="clicked" callback="plugin_event" user_data="plugin-manager__open"/>
+    <icon name="plugin-manager__glyph" src="puzzle_outline" size="md" variant="secondary"/>
+    <text_small name="plugin-manager__tile_title" text="Printer Plugins"/>
+    <text_xs name="plugin-manager__tile_line" bind_text="plugin-manager__tile_line"/>
   </view>
 </component>

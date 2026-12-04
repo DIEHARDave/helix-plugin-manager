@@ -1,0 +1,30 @@
+{
+  "id": "plugin-manager",
+  "name": "Printer Plugins",
+  "version": "0.1.0",
+  "author": "DIEHARDave",
+  "description": "Lists the printer's plugins (Zmod, FLSUN_Updater) and turns them on or off from the screen. HelixScreen itself is never listed.",
+  "helix_version": ">=1.1.0",
+  "permissions": ["gcode", "moonraker_write"],
+  "memory_mb": 2,
+  "widgets": [
+    {
+      "id": "plugin-manager__tile",
+      "name": "Printer Plugins",
+      "component": "plugin-manager__tile",
+      "icon": "puzzle_outline",
+      "description": "How many printer plugins are on; tap to turn plugins on or off",
+      "colspan": 1,
+      "rowspan": 1,
+      "max_colspan": 2,
+      "max_rowspan": 1
+    }
+  ],
+  "settings": [
+    {"key": "show_ghzserg", "type": "bool", "label": "Zmod: list Zmod's own plugins (recommend, timelapse, ...)", "default": true},
+    {"key": "open_now", "type": "action", "label": "Open the plugin list", "callback": "plugin-manager__open"}
+  ],
+  "menu_items": [
+    {"id": "refresh", "menu": "tile", "label": "Read the plugin list again", "icon": "refresh", "handler": "refresh"}
+  ]
+}
