@@ -43,7 +43,13 @@ local NAME_PATTERN = "^[%w][%w_%.%-]*$"
 local NAME_MAX = 64
 local POLL_MS = 3000
 
-local status = helix.subject.string("status", "Reading the plugin list...")
+local status_subject = helix.subject.string("status", "Reading the plugin list...")
+-- Every status line also goes to the log, so a failure shows there too.
+local status = {}
+function status:set(text)
+    if status_subject:get() ~= text then helix.log.info(text) end
+    status_subject:set(text)
+end
 local hint = helix.subject.string("hint", "")
 local tile_line = helix.subject.string("tile_line", "-")
 
