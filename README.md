@@ -54,6 +54,8 @@ HelixScreen itself (`helixscreen`) and FLSUN_Updater (`flsun_updater`) are never
 
 ## FLSun T1 (FLSUN_Updater)
 
+![The plugin list on an FLSun T1](docs/screenshots/plugin-list-t1.png)
+
 The list shows every plugin in `flsun_plugins.cfg`. The state column shows "Installing..." or "Removing..." while FLSUN_Updater works; the list follows it while it is open.
 
 Needs an FLSUN_Updater with the `server.flsun_plugins.list` and `server.flsun_plugins.set` endpoints.
