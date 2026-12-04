@@ -214,7 +214,9 @@ function flsun.visible(p) return true end
 local function detect()
     -- printer.objects.query answers {eventtime=, status={<object>=...}}
     local q, qerr = query({ad5x_plugins = {"api_version"}})
-    if q and q.status and q.status.ad5x_plugins then return "kiln" end
+    -- Klipper answers an object it doesn't have with an empty table.
+    local k = q and q.status and q.status.ad5x_plugins
+    if type(k) == "table" and k.api_version ~= nil then return "kiln" end
     -- Asking FLSUN_Updater itself also proves its endpoints are there.
     local f, ferr = rpc("server.flsun_plugins.list")
     if f then return flsun end
