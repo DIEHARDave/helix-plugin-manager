@@ -1,0 +1,30 @@
+{
+  "id": "zmod-plugins",
+  "name": "Zmod Plugins",
+  "version": "0.1.0",
+  "author": "DIEHARDave",
+  "description": "Lists the Zmod plugins on this printer and turns them on or off from the screen, with Zmod's own ENABLE_PLUGIN and DISABLE_PLUGIN.",
+  "helix_version": ">=1.1.0",
+  "permissions": ["gcode", "moonraker_write"],
+  "memory_mb": 2,
+  "widgets": [
+    {
+      "id": "zmod-plugins__tile",
+      "name": "Zmod Plugins",
+      "component": "zmod-plugins__tile",
+      "icon": "puzzle_outline",
+      "description": "How many Zmod plugins are on; tap to turn plugins on or off",
+      "colspan": 1,
+      "rowspan": 1,
+      "max_colspan": 2,
+      "max_rowspan": 1
+    }
+  ],
+  "settings": [
+    {"key": "show_ghzserg", "type": "bool", "label": "List Zmod's own plugins (recommend, timelapse, ...)", "default": true},
+    {"key": "open_now", "type": "action", "label": "Open the Zmod plugin list", "callback": "zmod-plugins__open"}
+  ],
+  "menu_items": [
+    {"id": "refresh", "menu": "tile", "label": "Read the plugin list again", "icon": "refresh", "handler": "refresh"}
+  ]
+}
