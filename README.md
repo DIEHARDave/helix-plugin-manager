@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/helix-plugin-manager-logo-dark.png">
+    <img src="docs/logo/helix-plugin-manager-logo.png" alt="Printer Plugins for HelixScreen" width="520">
+  </picture>
+</p>
+
 # Printer Plugins for HelixScreen
 
 A HelixScreen screen plugin that lists the printer's plugins and turns them on or off from the touch screen.
@@ -67,4 +74,4 @@ Run `ENABLE_PLUGIN NAME=helix-plugin-manager` in the console, or set `helix-plug
 
 ## License
 
-GPL-3.0-or-later
+GPL-3.0-or-later. The logo shows HelixScreen's icon, which belongs to the HelixScreen project ([docs/logo/third-party](docs/logo/third-party/README.md)). Regenerate the logos with `python docs/logo/make_logo.py <Poppins-Bold.ttf> docs/logo [<chrome.exe>]`.
