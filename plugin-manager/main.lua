@@ -37,8 +37,12 @@ local ZMOD_PLUGINS_CFG = "mod_data/plugins.cfg"
 -- turned off from here: that would remove this screen plugin while it runs.
 -- The web UI's PLUGINS window (or DISABLE_PLUGIN) still can.
 local SELF = "helix-plugin-manager"
--- Matched case-insensitively.
-local PROTECTED = {helixscreen = true, ["helix-screen"] = true, helix = true}
+-- Never listed, never switched: the screen, and the plugin managers this
+-- screen works through. Matched case-insensitively.
+local PROTECTED = {
+    helixscreen = true, ["helix-screen"] = true, helix = true,
+    flsun_updater = true, ["flsun-updater"] = true,
+}
 -- Names that reach G-code or Moonraker: what the plugin folders use.
 local NAME_PATTERN = "^[%w][%w_%.%-]*$"
 local NAME_MAX = 64
@@ -368,7 +372,7 @@ function ask_toggle(name)
     local p = plugins[name]
     if not p or not backend then return end
     if protected(name) then
-        helix.ui.toast(name .. " runs this screen: switch it in the web UI's PLUGINS window instead", "warning")
+        helix.ui.toast(name .. " can't be switched from this screen: use the web UI instead", "warning")
         return
     end
     if not (name:match(NAME_PATTERN) and #name <= NAME_MAX) then
