@@ -33,8 +33,9 @@ local ZMOD_CONF_FILES = {
     "mod_data/user.moonraker.conf",
 }
 local ZMOD_PLUGINS_CFG = "mod_data/plugins.cfg"
--- This plugin's own name in Zmod and FLSUN_Updater: turning it off removes
--- this screen plugin.
+-- This plugin's own name in Zmod and FLSUN_Updater. It is listed but never
+-- turned off from here: that would remove this screen plugin while it runs.
+-- The web UI's PLUGINS window (or DISABLE_PLUGIN) still can.
 local SELF = "helix-plugin-manager"
 -- Matched case-insensitively.
 local PROTECTED = {helixscreen = true, ["helix-screen"] = true, helix = true}
@@ -232,6 +233,7 @@ end
 
 local function state_text(p)
     if busy == p.name then return "Working..." end
+    if p.name == SELF and p.enabled and p.installed then return "On (this screen)" end
     if p.enabled and not p.installed then return "Installing..." end
     if not p.enabled and p.installed then return "Removing..." end
     return p.enabled and "On" or "Off"
@@ -347,7 +349,8 @@ local function refuse_reason()
 end
 
 local function switch(name, enable)
-    if protected(name) or not backend then return end   -- last check before sending
+    -- last check before sending
+    if protected(name) or not backend or (name == SELF and not enable) then return end
     busy = name
     render()
     status:set((enable and "Turning on " or "Turning off ") .. name .. "...")
@@ -378,6 +381,10 @@ function ask_toggle(name)
         return
     end
     local enable = not p.enabled
+    if name == SELF and not enable then
+        helix.ui.toast("This is the Printer Plugins screen itself: turn it off in the web UI's PLUGINS window", "warning")
+        return
+    end
     local msg
     if backend == zmod then
         msg = enable
@@ -387,9 +394,6 @@ function ask_toggle(name)
         msg = enable
             and "FLSUN_Updater downloads and installs the plugin in the background, after any print. It may restart Klipper or Moonraker."
             or "FLSUN_Updater runs the plugin's uninstall script and deletes its folder, after any print. It may restart Klipper or Moonraker."
-    end
-    if not enable and name == SELF then
-        msg = msg .. " This removes the Printer Plugins screen plugin too."
     end
     helix.ui.confirm((enable and "Turn on " or "Turn off ") .. p.title .. "?", msg, {
         severity = enable and "info" or "warning",

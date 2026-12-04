@@ -16,7 +16,7 @@ It works with the printer's own plugin manager:
 | FLSun T1 | [FLSUN_Updater](https://github.com/DIEHARDave/FLSUN_Updater) | Sets the plugin to yes or no in `flsun_plugins.cfg` through FLSUN_Updater's `server.flsun_plugins.set`. FLSUN_Updater installs or removes it in the background, after any print. |
 | Kiln OS | Kiln | Not needed: Kiln's screen has Settings > Printer > Plugins. |
 
-HelixScreen itself (`helixscreen`) is never listed and can never be switched from this screen, so the screen can't turn itself off. Use the `PLUGINS` window in Mainsail or Fluidd for it.
+HelixScreen itself (`helixscreen`) is never listed and can never be switched from this screen. This plugin (`helix-plugin-manager`) is listed as "On (this screen)" but can't be turned off from here either. Use the `PLUGINS` window in Mainsail or Fluidd for both.
 
 ## Zmod
 
