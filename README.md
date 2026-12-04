@@ -1,6 +1,14 @@
 # Printer Plugins for HelixScreen
 
-A HelixScreen screen plugin that lists the printer's plugins and turns them on or off from the touch screen. It works with the printer's own plugin manager:
+A HelixScreen screen plugin that lists the printer's plugins and turns them on or off from the touch screen.
+
+![The plugin list on a Zmod AD5X](docs/screenshots/plugin-list-zmod.png)
+
+The **Printer Plugins** home tile, here on an FLSun T1, opens the list:
+
+![The Printer Plugins home tile on an FLSun T1](docs/screenshots/home-tile-t1.png)
+
+It works with the printer's own plugin manager:
 
 | Printer | Plugin manager | Turning a plugin on or off |
 |---|---|---|
