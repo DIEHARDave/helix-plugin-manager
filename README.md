@@ -21,6 +21,7 @@ It works with the printer's own plugin manager:
 |---|---|---|
 | Zmod (AD5M, AD5X, Creator 5 Pro) | Zmod | Runs Zmod's `ENABLE_PLUGIN NAME=<name>` / `DISABLE_PLUGIN NAME=<name>`, as if typed in the console. Zmod restarts Klipper after each change. |
 | FLSun T1 | [FLSUN_Updater](https://github.com/DIEHARDave/FLSUN_Updater) | Sets the plugin to yes or no in `flsun_plugins.cfg` through FLSUN_Updater's `server.flsun_plugins.set`. FLSUN_Updater installs or removes it in the background, after any print. |
+| Snapmaker U1 | [Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware)'s Firmware Config | Picks another option for a Firmware Config setting, through this plugin's `paxx_settings` Moonraker component. Firmware Config runs that option's script in the background, as its web page does. |
 | Kiln OS | Kiln | Not needed: Kiln's screen has Settings > Printer > Plugins. |
 
 HelixScreen itself (`helixscreen`) and FLSUN_Updater (`flsun_updater`) are never listed and can never be switched from this screen. This plugin (`helix-plugin-manager`) is listed as "On (this screen)" but can't be turned off from here either. Use the `PLUGINS` window in Mainsail or Fluidd for both.
@@ -64,6 +65,31 @@ Needs an FLSUN_Updater with the `server.flsun_plugins.list` and `server.flsun_pl
 
 Run `ENABLE_PLUGIN NAME=helix-plugin-manager` in the console, or set `helix-plugin-manager: yes` in `flsun_plugins.cfg`.
 
+## Snapmaker U1 (Extended Firmware)
+
+The list shows the settings on the Firmware Config page (web UI > Firmware Config), with each one's current option. Tap a setting to see its options, then tap one to change it. A setting that has a warning on the web page shows that warning first. Many changes restart Klipper or Moonraker; the screen reconnects and says when the change is done.
+
+Not listed, and refused by the component too:
+
+- Firmware Config itself, the Touchscreen GUI choice (it would replace HelixScreen) and the Firmware Upgrade channel.
+- Everything under Remote Access (SSH, web authentication, VPN, cloud) and Troubleshooting (toolhead bypasses).
+- Settings with an option that needs typed input, such as Spoolman's host or the chamber heater's address. Use the web page for these.
+
+Changes are refused while a print is running or paused, and while another change is still running.
+
+### Install on the U1
+
+The U1's Moonraker has no update manager and the U1 has no git, so install by hand. From a computer with this repository:
+
+```sh
+scp -r helix-plugin-manager root@<u1-ip>:/home/lava/printer_data/
+ssh root@<u1-ip> sh /home/lava/printer_data/helix-plugin-manager/install.sh
+```
+
+To update, copy the folder again and run `install.sh` again.
+
+It links the plugin into `helixscreen/plugins`, links `paxx/paxx_settings.py` into Moonraker's components, adds `extended/moonraker/90_helix_plugin_manager.cfg` and restarts Moonraker. A firmware update removes the component link: run `install.sh` again. `uninstall.sh` removes all three.
+
 ## Then, on the screen
 
 1. Go to **Settings > Plugins > Printer Plugins** and turn it on. The plugin asks for the G-code and Moonraker permissions.
@@ -72,7 +98,7 @@ Run `ENABLE_PLUGIN NAME=helix-plugin-manager` in the console, or set `helix-plug
 ## Permissions
 
 - `gcode`: Zmod's `ENABLE_PLUGIN` and `DISABLE_PLUGIN`.
-- `moonraker_write`: reading Zmod's config files through Moonraker's file API (the plugin never writes them), and FLSUN_Updater's `server.flsun_plugins.set`.
+- `moonraker_write`: reading Zmod's config files through Moonraker's file API (the plugin never writes them), FLSUN_Updater's `server.flsun_plugins.set` and the U1's `server.paxx_settings.set`.
 
 ## License
 

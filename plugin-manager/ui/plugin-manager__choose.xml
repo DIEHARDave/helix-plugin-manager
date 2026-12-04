@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<component>
+  <!-- Snapmaker U1: the options of one Firmware Config setting (full-screen
+       overlay over the list). A row tap closes it and asks before the change. -->
+  <view extends="overlay_panel" title="Choose" bg_color="#card_bg">
+    <lv_obj name="plugin-manager__choose_content"
+            width="100%" flex_grow="1" style_pad_all="#space_md" style_pad_gap="#space_sm" flex_flow="column"
+            scrollable="false">
+      <text_heading name="plugin-manager__choose_title" bind_text="plugin-manager__choose_title"/>
+      <text_small name="plugin-manager__choose_text" bind_text="plugin-manager__choose_text"
+                  width="100%" style_text_color="#text_muted"/>
+      <ui_card name="plugin-manager__options_card"
+               width="100%" flex_grow="1" style_pad_all="#space_xs">
+        <plugin_table name="plugin-manager__options"/>
+      </ui_card>
+    </lv_obj>
+  </view>
+</component>

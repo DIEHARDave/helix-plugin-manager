@@ -13,6 +13,12 @@
 #   FLSun T1 (FLSUN_Updater): ENABLE_PLUGIN NAME=helix-plugin-manager, or
 #       helix-plugin-manager: yes in flsun_plugins.cfg. FLSUN_Updater runs
 #       this as pi and adds the update manager entry itself.
+#   Snapmaker U1 (paxx12's Extended Firmware): run it as root. It also
+#       links the paxx_settings Moonraker component (paxx/paxx_settings.py),
+#       which passes Firmware Config's settings to the screen, adds
+#       extended/moonraker/90_helix_plugin_manager.cfg and restarts
+#       Moonraker. Keep the clone in /home/lava/printer_data, which a reboot
+#       keeps. A firmware update removes the component link: run this again.
 #
 # Running it again is safe. Then turn the plugin on in HelixScreen:
 # Settings > Plugins > Printer Plugins.
@@ -30,6 +36,9 @@ die() { printf '%s: ERROR: %s\n' "$NAME" "$*" >&2; exit 1; }
 
 if [ -n "${CONFIG_DIR:-}" ]; then
     PLATFORM=custom
+elif [ -f /usr/local/bin/firmware-config.py ] && [ -d /home/lava/printer_data/config ]; then
+    PLATFORM=paxx
+    CONFIG_DIR=/home/lava/printer_data/config
 elif [ -d /opt/config/mod_data ]; then
     PLATFORM=zmod
     CONFIG_DIR=/opt/config
@@ -38,7 +47,7 @@ else
     if [ -f "$CONFIG_DIR/flsun_plugins.cfg" ]; then
         PLATFORM=flsun
     else
-        die "no Zmod or FLSUN_Updater found: this plugin switches their plugins (on Kiln OS use Settings > Printer > Plugins)"
+        die "no Zmod, FLSUN_Updater or Snapmaker U1 Extended Firmware found: this plugin switches their plugins (on Kiln OS use Settings > Printer > Plugins)"
     fi
 fi
 [ -d "$CONFIG_DIR" ] || die "$CONFIG_DIR not found (set PRINTER_DATA or CONFIG_DIR)"
@@ -68,4 +77,28 @@ elif [ -e "$TARGET" ]; then
 fi
 ln -s "$SOURCE" "$TARGET"
 [ -f "$TARGET/manifest.json" ] || die "the link $TARGET -> $SOURCE does not resolve"
+
+if [ "$PLATFORM" = paxx ]; then
+    [ "$(id -u)" = 0 ] || die "run this as root on the U1"
+    COMPONENTS=/home/lava/moonraker/moonraker/components
+    COMPONENT="$COMPONENTS/paxx_settings.py"
+    CFG="$CONFIG_REAL/extended/moonraker/90_helix_plugin_manager.cfg"
+    [ -d "$COMPONENTS" ] || die "$COMPONENTS not found"
+    CHANGED=no
+    if [ "$(readlink "$COMPONENT" 2>/dev/null || true)" != "$REPO/paxx/paxx_settings.py" ]; then
+        ln -sfn "$REPO/paxx/paxx_settings.py" "$COMPONENT"
+        CHANGED=yes
+    fi
+    if [ ! -f "$CFG" ]; then
+        mkdir -p "$(dirname "$CFG")"
+        printf '%s
+' "# Printer Plugins for HelixScreen: Firmware Config settings on the screen."             "# Removed by $REPO/uninstall.sh." "[paxx_settings]" > "$CFG"
+        chown lava:lava "$CFG" 2>/dev/null || true
+        CHANGED=yes
+    fi
+    if [ "$CHANGED" = yes ]; then
+        msg "restarting Moonraker for the paxx_settings component"
+        /etc/init.d/S61moonraker restart >/dev/null 2>&1 || msg "restart Moonraker yourself: /etc/init.d/S61moonraker restart"
+    fi
+fi
 msg "installed ($PLATFORM). Turn it on in HelixScreen: Settings > Plugins > Printer Plugins"

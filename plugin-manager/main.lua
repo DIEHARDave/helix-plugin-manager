@@ -19,6 +19,13 @@
 --   flsun_updater.service installs or removes it in the background, after
 --   any print).
 --
+-- Snapmaker U1 (paxx12's Extended Firmware): its Firmware Config page sets
+--   the firmware's extras, each a setting with two or more options. The
+--   paxx_settings Moonraker component (paxx/paxx_settings.py) passes
+--   server.paxx_settings.list and .set through; a change runs Firmware
+--   Config's own script in the background, which may restart Klipper or
+--   Moonraker. A tap opens the setting's options.
+--
 -- Kiln OS: its own screen has Settings > Printer > Plugins; this plugin
 --   only points there.
 --
@@ -42,6 +49,10 @@ local SELF = "helix-plugin-manager"
 local PROTECTED = {
     helixscreen = true, ["helix-screen"] = true, helix = true,
     flsun_updater = true, ["flsun-updater"] = true,
+    -- Snapmaker U1 Firmware Config: the page itself, the screen, and what
+    -- could lock you out (paxx_settings refuses them too)
+    ["firmware-config"] = true, gui = true, ["firmware-upgrade-channel"] = true,
+    ssh = true, authorization = true, vpn = true, cloud = true,
 }
 -- Names that reach G-code or Moonraker: what the plugin folders use.
 local NAME_PATTERN = "^[%w][%w_%.%-]*$"
@@ -64,6 +75,8 @@ local loading = false
 local busy = nil     -- name of the plugin being switched
 local page = nil
 local poll = nil
+local chooser = nil  -- the options overlay (Snapmaker U1)
+local my_job = nil   -- the U1 change this screen started: {id=, value=}
 
 local function protected(name)
     return PROTECTED[name:lower()] == true
@@ -90,6 +103,10 @@ end
 local function query(objects)
     return unwrap(helix.moonraker.query(objects))
 end
+
+local choose_title = helix.subject.string("choose_title", "")
+local choose_text = helix.subject.string("choose_text", "")
+local choosing = nil  -- the setting whose options are shown
 
 local list = helix.ui.table("list", {
     columns = {{title = "Plugin", width = 46}, {title = "State", width = 26}, {title = "From"}},
@@ -213,6 +230,66 @@ end
 
 function flsun.visible(p) return true end
 
+-- ---------- Snapmaker U1 (Firmware Config) ----------
+
+local OFF_VALUES = {["false"] = true, none = true, disabled = true}
+
+local paxx = {
+    label = "Firmware Config",
+    restarts_klipper = true,
+    hint = "Tap a setting to pick another option. The change runs in the background and may restart Klipper or Moonraker.",
+    job = {},
+}
+
+function paxx.load()
+    local res, err = rpc("server.paxx_settings.list")
+    if not res then return nil, err end
+    paxx.job = type(res.job) == "table" and res.job or {}
+    local found = {}
+    for _, it in ipairs(res.items or {}) do
+        if type(it.id) == "string" and type(it.options) == "table" then
+            local current = tostring(it.current or "")
+            local cur_label = current
+            for _, o in ipairs(it.options) do
+                if o.value == current then cur_label = o.label or current end
+            end
+            found[it.id] = {name = it.id, title = it.label or it.id, enabled = not OFF_VALUES[current],
+                            installed = not OFF_VALUES[current], info = it.group_label or "",
+                            current = current, current_label = cur_label,
+                            description = it.description or "", options = it.options}
+        end
+    end
+    -- A change this screen started has ended: say how.
+    local j = paxx.job
+    if my_job and j.id == my_job.id and j.value == my_job.value and j.running == false then
+        if j.result == "ok" then
+            helix.ui.toast((j.label or j.id) .. ": " .. (j.option or j.value) .. " done", "success")
+        else
+            helix.ui.toast((j.label or j.id) .. ": failed: " .. tostring(j.error), "error")
+        end
+        my_job = nil
+    end
+    return found
+end
+
+function paxx.set(name, value)
+    local res, err = rpc("server.paxx_settings.set", {id = name, value = value})
+    if not res then return nil, err end
+    if res.changed == false then return " already set" end
+    my_job = {id = name, value = value}
+    return " is changing in the background"
+end
+
+function paxx.visible(p) return true end
+
+function paxx.state(p)
+    local j = paxx.job
+    if j.running and j.id == p.name then return "Changing..." end
+    return p.current_label
+end
+
+function paxx.pending() return paxx.job.running == true end
+
 -- ---------- detection ----------
 
 -- Returns the backend (or "kiln"), or nil and what each check answered.
@@ -227,8 +304,10 @@ local function detect()
     if f then return flsun end
     local z, zerr = helix.moonraker.download("config", ZMOD_PLUGINS_CFG)
     if z then return zmod end
-    local why = string.format("kiln: %s; flsun: %s; zmod: %s",
-        q and "no ad5x_plugins" or tostring(qerr), tostring(ferr), tostring(zerr))
+    local p, perr = rpc("server.paxx_settings.list")
+    if p then return paxx end
+    local why = string.format("kiln: %s; flsun: %s; zmod: %s; u1: %s",
+        q and "no ad5x_plugins" or tostring(qerr), tostring(ferr), tostring(zerr), tostring(perr))
     helix.log.info("no plugin manager found: " .. why)
     return nil, why
 end
@@ -237,6 +316,7 @@ end
 
 local function state_text(p)
     if busy == p.name then return "Working..." end
+    if backend and backend.state then return backend.state(p) end
     if p.name == SELF and p.enabled and p.installed then return "On (this screen)" end
     if p.enabled and not p.installed then return "Installing..." end
     if not p.enabled and p.installed then return "Removing..." end
@@ -244,6 +324,7 @@ local function state_text(p)
 end
 
 local function pending()
+    if backend and backend.pending then return backend.pending() end
     for _, p in pairs(plugins) do
         if p.enabled ~= p.installed then return true end
     end
@@ -279,7 +360,8 @@ local load
 
 local function update_poll()
     -- FLSUN_Updater works in the background: follow it while the page is open.
-    local want = page ~= nil and backend == flsun and pending()
+    -- Firmware Config (U1) too, while a change runs.
+    local want = page ~= nil and (backend == flsun or backend == paxx) and pending()
     if want and not poll then
         poll = helix.timer.every(POLL_MS, function() load() end)
     elseif not want and poll then
@@ -313,7 +395,7 @@ load = function()
         loading = false
         plugins = {}
         render()
-        status:set("No plugin manager found (Zmod or FLSUN_Updater)")
+        status:set("No plugin manager found (Zmod, FLSUN_Updater or Snapmaker U1 Extended Firmware)")
         hint:set(why and why:sub(1, 300) or "")
         return
     end
@@ -332,7 +414,8 @@ load = function()
     end
     plugins = found
     local on, total = render()
-    status:set(string.format("%s: %d plugins, %d on%s", backend.label, total, on,
+    status:set(string.format("%s: %d %s, %d on%s", backend.label, total,
+                             backend == paxx and "settings" or "plugins", on,
                              pending() and ", changes in progress" or ""))
     update_poll()
 end
@@ -342,12 +425,16 @@ end
 local function refuse_reason()
     if busy then return busy .. " is still being switched" end
     if not backend.restarts_klipper then return nil end
-    if helix.printer.get("klippy_state") ~= "ready" then
+    -- Zmod's macros need Klipper; Firmware Config's scripts don't.
+    if backend == zmod and helix.printer.get("klippy_state") ~= "ready" then
         return "Klipper is not ready"
     end
     local ps = helix.printer.get("print_state")
     if ps == "printing" or ps == "paused" then
-        return "Not while a print is running: Zmod restarts Klipper after the change"
+        return "Not while a print is running: the change restarts Klipper"
+    end
+    if backend == paxx and paxx.job.running then
+        return "Another Firmware Config change is still running"
     end
     return nil
 end
@@ -357,7 +444,11 @@ local function switch(name, enable)
     if protected(name) or not backend or (name == SELF and not enable) then return end
     busy = name
     render()
-    status:set((enable and "Turning on " or "Turning off ") .. name .. "...")
+    if backend == paxx then
+        status:set("Changing " .. name .. " to " .. tostring(enable) .. "...")
+    else
+        status:set((enable and "Turning on " or "Turning off ") .. name .. "...")
+    end
     local msg, err = backend.set(name, enable)
     busy = nil
     if not msg then
@@ -384,6 +475,10 @@ function ask_toggle(name)
         helix.ui.toast(why, "warning")
         return
     end
+    if backend == paxx then
+        open_chooser(p)
+        return
+    end
     local enable = not p.enabled
     if name == SELF and not enable then
         helix.ui.toast("This is the Printer Plugins screen itself: turn it off in the web UI's PLUGINS window", "warning")
@@ -403,6 +498,58 @@ function ask_toggle(name)
         severity = enable and "info" or "warning",
         confirm_text = enable and "Turn on" or "Turn off",
         on_confirm = function() switch(name, enable) end,
+    })
+end
+
+-- ---------- Snapmaker U1: picking an option ----------
+
+local options = helix.ui.table("options", {
+    columns = {{title = "Option", width = 70}, {title = ""}},
+    on_activate = function(value) ask_option(value) end,
+})
+
+function open_chooser(p)
+    choosing = p.name
+    choose_title:set(p.title)
+    choose_text:set(p.description ~= "" and p.description or "Pick an option.")
+    local rows = {}
+    for _, o in ipairs(p.options) do
+        if type(o.value) == "string" then
+            rows[#rows + 1] = {key = o.value, o.label or o.value, o.value == p.current and "current" or ""}
+        end
+    end
+    options:set_rows(rows)
+    if not (chooser and chooser.is_open()) then
+        chooser = helix.ui.overlay("plugin-manager__choose", {
+            on_close = function() chooser = nil end,
+        })
+    end
+end
+
+function ask_option(value)
+    local p = choosing and plugins[choosing]
+    if chooser then chooser.close() end
+    if not p or backend ~= paxx or protected(p.name) then return end
+    local opt = nil
+    for _, o in ipairs(p.options) do
+        if o.value == value then opt = o end
+    end
+    if not opt then return end
+    if value == p.current then
+        helix.ui.toast(p.title .. " is already " .. (opt.label or value), "info")
+        return
+    end
+    local why = refuse_reason()
+    if why then
+        helix.ui.toast(why, "warning")
+        return
+    end
+    local msg = (opt.confirm ~= nil and opt.confirm ~= "") and opt.confirm
+        or "Firmware Config runs this option's script in the background, as its web page does. It may restart Klipper or Moonraker; the screen reconnects."
+    helix.ui.confirm(p.title .. ": " .. (opt.label or value) .. "?", msg, {
+        severity = (opt.confirm ~= nil and opt.confirm ~= "") and "warning" or "info",
+        confirm_text = "Change",
+        on_confirm = function() switch(p.name, value) end,
     })
 end
 
