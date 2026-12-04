@@ -67,6 +67,12 @@ Run `ENABLE_PLUGIN NAME=helix-plugin-manager` in the console, or set `helix-plug
 
 ## Snapmaker U1 (Extended Firmware)
 
+![The Firmware Config settings on a Snapmaker U1](docs/screenshots/plugin-list-u1.png)
+
+The home tile counts the settings that are on:
+
+![The Printer Plugins home tile on a Snapmaker U1](docs/screenshots/home-tile-u1.png)
+
 The list shows the settings on the Firmware Config page (web UI > Firmware Config), with each one's current option. Tap a setting to see its options, then tap one to change it. A setting that has a warning on the web page shows that warning first. Many changes restart Klipper or Moonraker; the screen reconnects and says when the change is done.
 
 Not listed, and refused by the component too:
