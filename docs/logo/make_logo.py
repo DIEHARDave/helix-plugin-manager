@@ -149,7 +149,7 @@ def text_path(text, x, baseline, size, color, path_id, tracking=0.0):
 
 
 def wordmark(text_color):
-    x, size = 444, 100
+    x, size = 474, 100
     l1, b1 = text_path("Printer", x, 158, size, text_color, "word-printer", -0.01)
     l2, b2 = text_path("Plugins", x, 266, size, BLUE, "word-plugins", -0.01)
     # "HelixScreen" tag under the second line, right-aligned with the widest line's ink
@@ -162,7 +162,17 @@ def wordmark(text_color):
                           "word-helixscreen")
     tag = '<g id="helixscreen-tag">\n<rect x="%s" y="%s" width="%s" height="%d" rx="12" fill="%s"/>\n%s\n</g>' % (
         f(tx), f(top), f(tw), h, BLUE, glyphs)
-    return "\n".join([l1, l2, tag])
+    return "\n".join([l1, l2, tag]), max(right, tx + tw)
+
+
+MARK_LEFT = 24  # left edge of the mark's ink (the touchscreen's rotated corner)
+
+
+def logo(text_color):
+    """Mark + wordmark, shifted so the drawing sits centered on the canvas."""
+    words, right = wordmark(text_color)
+    shift = (LOGO_W - (right - MARK_LEFT)) / 2 - MARK_LEFT
+    return '<g transform="translate(%s 0)">\n%s\n%s\n</g>' % (f(shift), mark_body(), words)
 
 
 def svg(w, h, body):
@@ -190,8 +200,8 @@ def render(name, width, height, background):
     print("rendered", os.path.basename(png))
 
 
-write("helix-plugin-manager-logo.svg", svg(LOGO_W, LOGO_H, mark_body() + "\n" + wordmark(SLATE_D)))
-write("helix-plugin-manager-logo-dark.svg", svg(LOGO_W, LOGO_H, mark_body() + "\n" + wordmark(DARK_TEXT)))
+write("helix-plugin-manager-logo.svg", svg(LOGO_W, LOGO_H, logo(SLATE_D)))
+write("helix-plugin-manager-logo-dark.svg", svg(LOGO_W, LOGO_H, logo(DARK_TEXT)))
 # The square mark: the same drawing, scaled to fit its 400 x 400 canvas
 MARK_FIT = '<g transform="translate(10 8) scale(0.94)">\n%s\n</g>'
 write("helix-plugin-manager-mark.svg", svg(MARK, MARK, MARK_FIT % mark_body()))
