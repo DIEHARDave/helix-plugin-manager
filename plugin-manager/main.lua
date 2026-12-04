@@ -64,6 +64,28 @@ local function protected(name)
     return PROTECTED[name:lower()] == true
 end
 
+-- Some HelixScreen builds hand back the whole JSON-RPC message
+-- ({jsonrpc=, id=, result=}) instead of its result: take the result.
+local function unwrap(res, err)
+    if type(res) == "table" and res.jsonrpc ~= nil and res.id ~= nil then
+        if res.error ~= nil then
+            local e = res.error
+            return nil, type(e) == "table" and tostring(e.message) or tostring(e)
+        end
+        return res.result
+    end
+    return res, err
+end
+
+local function rpc(method, params)
+    if params == nil then return unwrap(helix.moonraker.call(method)) end
+    return unwrap(helix.moonraker.call(method, params))
+end
+
+local function query(objects)
+    return unwrap(helix.moonraker.query(objects))
+end
+
 local list = helix.ui.table("list", {
     columns = {{title = "Plugin", width = 46}, {title = "State", width = 26}, {title = "From"}},
     on_activate = function(key) ask_toggle(key) end,
@@ -162,14 +184,9 @@ local flsun = {
 }
 
 function flsun.load()
-    local res, err = helix.moonraker.call("server.flsun_plugins.list")
+    local res, err = rpc("server.flsun_plugins.list")
     if not res then
         return nil, "FLSUN_Updater too old for this screen, update it (" .. tostring(err) .. ")"
-    end
-    if type(res) ~= "table" or res.ready == nil then
-        local keys = {}
-        if type(res) == "table" then for k in pairs(res) do keys[#keys + 1] = tostring(k) end end
-        helix.log.info("server.flsun_plugins.list answered " .. type(res) .. " {" .. table.concat(keys, ",") .. "}")
     end
     if not res.ready then return nil, "FLSUN_Updater is still setting up; try again in a minute" end
     local found = {}
@@ -184,7 +201,7 @@ function flsun.load()
 end
 
 function flsun.set(name, enable)
-    local res, err = helix.moonraker.call("server.flsun_plugins.set", {name = name, enabled = enable})
+    local res, err = rpc("server.flsun_plugins.set", {name = name, enabled = enable})
     if not res then return nil, err end
     return enable and " will be installed" or " will be removed"
 end
@@ -196,10 +213,10 @@ function flsun.visible(p) return true end
 -- Returns the backend (or "kiln"), or nil and what each check answered.
 local function detect()
     -- printer.objects.query answers {eventtime=, status={<object>=...}}
-    local q, qerr = helix.moonraker.query({ad5x_plugins = {"api_version"}})
+    local q, qerr = query({ad5x_plugins = {"api_version"}})
     if q and q.status and q.status.ad5x_plugins then return "kiln" end
     -- Asking FLSUN_Updater itself also proves its endpoints are there.
-    local f, ferr = helix.moonraker.call("server.flsun_plugins.list")
+    local f, ferr = rpc("server.flsun_plugins.list")
     if f then return flsun end
     local z, zerr = helix.moonraker.download("config", ZMOD_PLUGINS_CFG)
     if z then return zmod end
