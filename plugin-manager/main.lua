@@ -182,15 +182,20 @@ function flsun.visible(p) return true end
 
 -- ---------- detection ----------
 
+-- Returns the backend (or "kiln"), or nil and what each check answered.
 local function detect()
-    local q = helix.moonraker.query({ad5x_plugins = {"api_version"}})
-    if q and q.ad5x_plugins then return "kiln" end
-    local info = helix.moonraker.call("server.info")
-    for _, c in ipairs(info and info.components or {}) do
-        if c == "flsun_plugins" then return flsun end
-    end
-    if helix.moonraker.download("config", ZMOD_PLUGINS_CFG) then return zmod end
-    return nil
+    -- printer.objects.query answers {eventtime=, status={<object>=...}}
+    local q, qerr = helix.moonraker.query({ad5x_plugins = {"api_version"}})
+    if q and q.status and q.status.ad5x_plugins then return "kiln" end
+    -- Asking FLSUN_Updater itself also proves its endpoints are there.
+    local f, ferr = helix.moonraker.call("server.flsun_plugins.list")
+    if f then return flsun end
+    local z, zerr = helix.moonraker.download("config", ZMOD_PLUGINS_CFG)
+    if z then return zmod end
+    local why = string.format("kiln: %s; flsun: %s; zmod: %s",
+        q and "no ad5x_plugins" or tostring(qerr), tostring(ferr), tostring(zerr))
+    helix.log.info("no plugin manager found: " .. why)
+    return nil, why
 end
 
 -- ---------- the list ----------
@@ -254,8 +259,10 @@ load = function()
         return
     end
     loading = true
+    local why = nil
     if not backend then
-        local found = detect()
+        local found
+        found, why = detect()
         if found == "kiln" then
             loading = false
             plugins = {}
@@ -271,7 +278,7 @@ load = function()
         plugins = {}
         render()
         status:set("No plugin manager found (Zmod or FLSUN_Updater)")
-        hint:set("")
+        hint:set(why and why:sub(1, 300) or "")
         return
     end
     hint:set(backend.hint)
