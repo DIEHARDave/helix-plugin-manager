@@ -74,4 +74,4 @@ Run `ENABLE_PLUGIN NAME=helix-plugin-manager` in the console, or set `helix-plug
 
 ## License
 
-GPL-3.0-or-later. The logo shows HelixScreen's icon, which belongs to the HelixScreen project ([docs/logo/third-party](docs/logo/third-party/README.md)). Regenerate the logos with `python docs/logo/make_logo.py <Poppins-Bold.ttf> docs/logo [<chrome.exe>]`.
+GPL-3.0-or-later. The logo shows HelixScreen's icon, which belongs to the HelixScreen project ([docs/logo/third-party](docs/logo/third-party/README.md)). Regenerate the logos with `python docs/logo/make_logo.py <Poppins-Bold.ttf> docs/logo [<chrome.exe>]`, and the home tile icon with `python docs/logo/make_tile_icon.py`.

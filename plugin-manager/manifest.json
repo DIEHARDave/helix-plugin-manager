@@ -7,12 +7,15 @@
   "helix_version": ">=1.1.0",
   "permissions": ["gcode", "moonraker_write"],
   "memory_mb": 2,
+  "icons": {
+    "plugin-manager__icon": {"src": "icons/plugin-manager.png", "fallback": "puzzle_outline"}
+  },
   "widgets": [
     {
       "id": "plugin-manager__tile",
       "name": "Printer Plugins",
       "component": "plugin-manager__tile",
-      "icon": "puzzle_outline",
+      "icon": "plugin-manager__icon",
       "description": "How many printer plugins are on; tap to turn plugins on or off",
       "colspan": 1,
       "rowspan": 1,
