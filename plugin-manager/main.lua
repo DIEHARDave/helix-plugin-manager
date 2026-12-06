@@ -590,8 +590,8 @@ end
 -- ---------- Snapmaker U1: plugin updates ----------
 
 local upd_list = helix.ui.table("updates", {
-    columns = {{title = "Plugin", width = 38}, {title = "Installed", width = 22},
-               {title = "Latest", width = 18}, {title = ""}},
+    columns = {{title = "Plugin", width = 34}, {title = "Installed", width = 28},
+               {title = "Latest", width = 16}, {title = ""}},
     on_activate = function(key) ask_update(key) end,
 })
 
@@ -768,8 +768,8 @@ local scr_busy = nil      -- the entry being updated
 local scr_loading = false
 
 local scr_list = helix.ui.table("screen", {
-    columns = {{title = "Plugin", width = 38}, {title = "Installed", width = 22},
-               {title = "Latest", width = 18}, {title = ""}},
+    columns = {{title = "Plugin", width = 34}, {title = "Installed", width = 28},
+               {title = "Latest", width = 16}, {title = ""}},
     on_activate = function(key) ask_screen_update(key) end,
 })
 
