@@ -33,8 +33,8 @@
 --   root through Firmware Config (server.paxx_settings.update), in the
 --   background.
 --
--- Kiln OS: its own screen has Settings > Printer > Plugins; this plugin
---   only points there.
+-- Kiln OS: its own screen has Settings > Printer > Plugins; the Plugins
+--   tab only points there. The Screen tab works as on Zmod.
 --
 -- HelixScreen itself is never listed and never switched from here: that
 -- would take the screen away. Zmod's PLUGINS menu and FLSUN_Updater's
@@ -91,6 +91,7 @@ local upd_hint = helix.subject.string("upd_hint",
     "Tap a plugin to update it. The update runs in the background and may restart Klipper or Moonraker; the screen reconnects.")
 
 local backend = nil  -- the detected backend table, or nil
+local on_kiln = false  -- Kiln OS: no backend, but the Screen tab works
 local plugins = {}   -- name -> {name, title, enabled, installed, info}
 local loading = false
 local busy = nil     -- name of the plugin being switched
@@ -412,11 +413,18 @@ load = function()
         local found
         found, why = detect()
         if found == "kiln" then
+            -- Kiln switches its plugins in its own panel; the Screen tab
+            -- (Moonraker's update manager) works here as elsewhere.
             loading = false
+            on_kiln = true
             plugins = {}
             render()
-            status:set("Kiln OS: use Settings > Printer > Plugins")
-            hint:set("")
+            show_tabs:set(1)
+            has_u1_tab:set(0)
+            tab0_label:set("Plugins")
+            if tab:get() == 1 then tab:set(0) end
+            status:set("Kiln OS: switch plugins in Settings > Printer > Plugins")
+            hint:set("The Screen tab updates HelixScreen's own plugins.")
             return
         end
         backend = found
@@ -834,7 +842,7 @@ local function read_screen_plugins()
 end
 
 local function load_screen(do_refresh)
-    if scr_loading or not backend then return end
+    if scr_loading or not (backend or on_kiln) then return end
     scr_loading = true
     local found, err = read_screen_plugins()
     if not found then
@@ -1029,7 +1037,7 @@ helix.ui.on("refresh", function()
     end
 end)
 helix.ui.on("tab_screen", function()
-    if not backend then return end
+    if not (backend or on_kiln) then return end
     tab:set(2)
     scr_status:set("Reading the screen plugins...")
     load_screen(false)
@@ -1058,6 +1066,7 @@ end)
 helix.printer.watch("connected", function(c)
     if c then
         backend = nil   -- a new connection may be another printer
+        on_kiln = false
         load()
     else
         status:set("Not connected to Moonraker")
