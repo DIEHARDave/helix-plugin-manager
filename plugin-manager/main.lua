@@ -188,7 +188,31 @@ local zmod = {
     hint = "Tap a plugin to turn it on or off. Zmod restarts Klipper after each change.",
 }
 
+-- Whether Zmod's own plugins (github.com/ghzserg) that are off are listed.
+-- Kept in Moonraker's database, not as a plugin setting: a setting would
+-- show on every printer, and this one only means something on Zmod.
+local DB_NS = "helix_plugin_manager"
+local show_ghzserg = nil  -- nil until read from the database (per connection)
+local zmod_btn = helix.subject.int("zmod_btn", 0)
+local ghzserg_label = helix.subject.string("ghzserg_label", "Zmod's own: all")
+
+local function ghzserg_show_label()
+    ghzserg_label:set(show_ghzserg and "Zmod's own: all" or "Zmod's own: on only")
+end
+
+local function read_show_ghzserg()
+    if show_ghzserg ~= nil then return end
+    local res = rpc("server.database.get_item", {namespace = DB_NS, key = "show_ghzserg"})
+    if type(res) == "table" and type(res.value) == "boolean" then
+        show_ghzserg = res.value
+    else
+        show_ghzserg = true
+    end
+    ghzserg_show_label()
+end
+
 function zmod.load()
+    read_show_ghzserg()
     local cfg, err = helix.moonraker.download("config", ZMOD_PLUGINS_CFG)
     if not cfg then return nil, err end
     local sections = {}
@@ -230,7 +254,7 @@ function zmod.set(name, enable)
 end
 
 function zmod.visible(p)
-    return helix.settings.get("show_ghzserg") or not p.zmod_own or p.enabled
+    return show_ghzserg ~= false or not p.zmod_own or p.enabled
 end
 
 -- ---------- FLSUN_Updater ----------
@@ -452,6 +476,7 @@ load = function()
     hint:set(backend.hint)
     show_tabs:set(1)
     has_tab0:set(1)
+    zmod_btn:set(backend == zmod and 1 or 0)
     has_u1_tab:set(backend == paxx and 1 or 0)
     tab0_label:set(backend == paxx and "System" or "Software")
     if backend ~= paxx and tab:get() == 1 then tab:set(0) end
@@ -1432,7 +1457,18 @@ helix.ui.on("tab_updates", function()
 end)
 helix.ui.on("update_all", function() ask_update_all() end)
 
-helix.settings.on_change("show_ghzserg", function() render() end)
+helix.ui.on("toggle_ghzserg", function()
+    if backend ~= zmod then return end
+    local want = not (show_ghzserg ~= false)
+    local ok, err = rpc("server.database.post_item", {namespace = DB_NS, key = "show_ghzserg", value = want})
+    if not ok then
+        helix.ui.toast("Can't save the choice: " .. tostring(err), "error")
+        return
+    end
+    show_ghzserg = want
+    ghzserg_show_label()
+    render()
+end)
 helix.ui.on("toggle_channel", function()
     if backend ~= paxx then return end
     local new = channel() == "main" and "release" or "main"
@@ -1462,6 +1498,7 @@ helix.printer.watch("connected", function(c)
         backend = nil   -- a new connection may be another printer
         on_kiln = false
         screen_cache = nil
+        show_ghzserg = nil
         load()
     else
         status:set("Not connected to Moonraker")

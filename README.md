@@ -31,7 +31,7 @@ HelixScreen itself (`helixscreen`) and FLSUN_Updater (`flsun_updater`) are never
 - **Plugins:** each `[update_manager <name>]` entry of type `git_repo` whose path is in `mod_data/plugins/`. It reads `moonraker.conf`, `mod_data/extra_plugins.moonraker.conf`, `mod_data/plugins.moonraker.conf` and `mod_data/user.moonraker.conf`. These entries are the plugins that `ENABLE_PLUGIN` accepts.
 - **On or off:** a plugin is on when `mod_data/plugins.cfg` has an `[include plugins/<name>/...]` line for it.
 - **"no update entry":** a plugin that is on in `plugins.cfg` but has no update entry. You can still turn it off.
-- The setting "Zmod: list Zmod's own plugins" hides the plugins from `github.com/ghzserg` that are off.
+- The **Zmod's own** button on the Software tab (Zmod only) switches between listing all of Zmod's own plugins (`github.com/ghzserg`) and only those that are on. The choice is kept in Moonraker's database (namespace `helix_plugin_manager`).
 - Changes are refused while a print is running or paused, and while Klipper is not ready.
 
 ### Install on Zmod

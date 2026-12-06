@@ -25,7 +25,6 @@
     }
   ],
   "settings": [
-    {"key": "show_ghzserg", "type": "bool", "label": "Zmod: list Zmod's own plugins (recommend, timelapse, ...)", "default": true},
     {"key": "open_now", "type": "action", "label": "Open the plugin list", "callback": "plugin-manager__open"}
   ],
   "menu_items": [

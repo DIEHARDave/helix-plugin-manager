@@ -72,6 +72,18 @@
           <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="2"/>
           <text_small name="plugin-manager__scr_status" bind_text="plugin-manager__scr_status" width="100%"/>
         </lv_obj>
+        <lv_obj name="plugin-manager__ghzserg_box" width="content" height="content" style_pad_all="0"
+                scrollable="false" style_bg_opa="0" style_border_width="0">
+          <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="0"/>
+          <lv_obj name="plugin-manager__ghzserg_inner" width="content" height="content" style_pad_all="0"
+                  scrollable="false" style_bg_opa="0" style_border_width="0">
+            <bind_flag_if_eq subject="plugin-manager__zmod_btn" flag="hidden" ref_value="0"/>
+            <lv_button name="plugin-manager__btn_ghzserg" height="content" style_pad_all="#space_xs">
+              <event_cb trigger="clicked" callback="plugin_event" user_data="plugin-manager__toggle_ghzserg"/>
+              <text_small name="plugin-manager__ghzserg_text" bind_text="plugin-manager__ghzserg_label"/>
+            </lv_button>
+          </lv_obj>
+        </lv_obj>
         <lv_obj name="plugin-manager__channel_box" width="content" height="content" style_pad_all="0"
                 scrollable="false" style_bg_opa="0" style_border_width="0">
           <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="1"/>
