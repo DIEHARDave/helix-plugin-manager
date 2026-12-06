@@ -384,6 +384,7 @@ end
 
 local load
 local load_updates
+local screen_entries  -- U1: update entries the Screen tab lists (defined below)
 
 local function update_poll()
     -- FLSUN_Updater works in the background: follow it while the page is open.
@@ -654,14 +655,17 @@ load_updates = function()
         update_poll()
         return
     end
-    local found = {}
+    local found, cands = {}, {}
     for _, p in ipairs(res.plugins or {}) do
         if type(p.name) == "string" then
             found[p.name] = {name = p.name, title = p.title or p.name,
                              installed = tostring(p.installed or ""), latest = tostring(p.latest or ""),
                              update = p.update == true}
+            cands[#cands + 1] = {name = p.name, repo = p.repo ~= "" and p.repo or nil}
         end
     end
+    -- A screen plugin is listed once, in the Screen tab.
+    for name in pairs(screen_entries(cands)) do found[name] = nil end
     updates = found
     upd_job = type(res.job) == "table" and res.job or {}
     upd_ready = res.ready == true
@@ -687,7 +691,7 @@ load_updates = function()
     elseif j.running then
         upd_status:set("Updating " .. tostring(j.name) .. ": " .. tostring(j.last_line or ""))
     elseif total == 0 then
-        upd_status:set("No plugins with an update.sh in /home/lava/printer_data")
+        upd_status:set("No other plugins with an update.sh (screen plugins are in the Screen tab)")
     else
         upd_status:set(string.format("%d %s, %d %s%s", total, total == 1 and "plugin" or "plugins",
                                      n, n == 1 and "update" or "updates",
@@ -762,21 +766,21 @@ end
 --
 -- The plugins in config/helixscreen/plugins/ and where their updates come
 -- from:
---   Zmod, FLSUN_Updater: the Moonraker update manager entry of the clone the
---     plugin folder links to (machine.update.*). The link itself can't be
---     read through Moonraker, so an entry belongs to a folder by name: KNOWN
---     below, or the same name, or the name with "helix"/"helixscreen" added.
---   Snapmaker U1: no update manager; the Updates tab's update.sh entries,
---     by the same names.
+--   Zmod, FLSUN_Updater, Kiln: the Moonraker update manager entry of the
+--     clone the plugin folder links to (machine.update.*).
+--   Snapmaker U1: no update manager; the Updates tab's update.sh entries.
+-- The link itself can't be read through Moonraker, so an entry belongs to a
+-- folder by, in order:
+--   1. the plugin's own manifest.json: "updates": {"entry": "<name>",
+--      "repo": "<owner>/<repo>"} (HelixScreen skips keys it doesn't know);
+--   2. known_plugins.lua (others add their plugin there by pull request);
+--   3. the name: the same as the folder, or with "helix"/"helixscreen" added.
 -- A folder with neither (a copy uploaded by hand) shows its manifest
 -- version and "No update source".
 
 local SCREEN_DIR = "helixscreen/plugins"
 -- update entry / plugin folder name -> screen plugin id
-local KNOWN = {
-    ["lanetag-helixscreen"] = "lanetag",
-    ["helix-plugin-manager"] = "plugin-manager",
-}
+local KNOWN = require("known_plugins")
 
 local screen = {}         -- id -> {id, title, version, entry, installed, latest, state, can}
 local scr_busy = nil      -- the entry being updated
@@ -788,17 +792,54 @@ local scr_list = helix.ui.table("screen", {
     on_activate = function(key) ask_screen_update(key) end,
 })
 
-local function entry_for(id, names)
-    for _, n in ipairs(names) do
-        if KNOWN[n] == id then return n end
+-- s: a screen plugin ({id, updates = manifest "updates" or nil});
+-- cands: update sources, {name =, repo = "owner/name" or nil}.
+local function entry_for(s, cands)
+    local function by_name(n)
+        for _, c in ipairs(cands) do
+            if c.name == n then return c.name end
+        end
     end
-    for _, n in ipairs(names) do
+    local function by_repo(r)
+        r = tostring(r):lower()
+        for _, c in ipairs(cands) do
+            if c.repo and c.repo:lower() == r then return c.name end
+        end
+    end
+    local u = s.updates
+    if type(u) == "table" then
+        local n = type(u.entry) == "string" and by_name(u.entry)
+            or type(u.repo) == "string" and by_repo(u.repo)
+        if n then return n end
+    end
+    for _, k in ipairs(KNOWN) do
+        if k.id == s.id then
+            local n = (k.entry and by_name(k.entry)) or (k.repo and by_repo(k.repo))
+            if n then return n end
+        end
+    end
+    local id = s.id
+    for _, c in ipairs(cands) do
+        local n = c.name
         if n == id or n == id .. "-helixscreen" or n == "helixscreen-" .. id
                 or n == "helix-" .. id or n == id .. "-helix" then
             return n
         end
     end
     return nil
+end
+
+-- Moonraker's git_repo entries as update sources.
+local function moonraker_cands(info)
+    local cands = {}
+    for name, v in pairs(info or {}) do
+        if type(v) == "table" and v.configured_type == "git_repo" then
+            local repo = (type(v.owner) == "string" and type(v.repo_name) == "string")
+                and (v.owner .. "/" .. v.repo_name) or nil
+            cands[#cands + 1] = {name = name, repo = repo}
+        end
+    end
+    return cands
 end
 
 -- "v0.2.1-0" -> "v0.2.1"; "v0.2.1-3" stays (commits past the tag)
@@ -833,19 +874,30 @@ local function read_screen_plugins()
     for _, d in ipairs(res.dirs or {}) do
         local id = d.dirname
         if type(id) == "string" and id:sub(1, 1) ~= "." then
-            local title, version = id, ""
+            local title, version, updates = id, "", nil
             local text = helix.moonraker.download("config", SCREEN_DIR .. "/" .. id .. "/manifest.json")
             local m = text and helix.json.decode(text)
             if type(m) == "table" then
                 title = type(m.name) == "string" and m.name or id
                 version = type(m.version) == "string" and m.version or ""
+                updates = type(m.updates) == "table" and m.updates or nil
             end
-            found[id] = {id = id, title = title, version = version, entry = nil,
+            found[id] = {id = id, title = title, version = version, entry = nil, updates = updates,
                          installed = version ~= "" and ("v" .. version:gsub("^v", "")) or "",
                          latest = "", state = "No update source", can = false}
         end
     end
     return found
+end
+
+-- The update sources (by name) that belong to a screen plugin.
+screen_entries = function(cands)
+    local set = {}
+    for _, s in pairs(read_screen_plugins() or {}) do
+        local n = entry_for(s, cands)
+        if n then set[n] = true end
+    end
+    return set
 end
 
 local function load_screen(do_refresh)
@@ -861,15 +913,15 @@ local function load_screen(do_refresh)
     end
     if backend == paxx then
         local res = rpc("server.paxx_settings.updates")
-        local names, by = {}, {}
+        local cands, by = {}, {}
         for _, p in ipairs(res and res.plugins or {}) do
             if type(p.name) == "string" then
-                names[#names + 1] = p.name
+                cands[#cands + 1] = {name = p.name, repo = p.repo ~= "" and p.repo or nil}
                 by[p.name] = p
             end
         end
-        for id, s in pairs(found) do
-            local name = entry_for(id, names)
+        for _, s in pairs(found) do
+            local name = entry_for(s, cands)
             local p = name and by[name]
             if p then
                 s.entry = name
@@ -883,23 +935,19 @@ local function load_screen(do_refresh)
             end
         end
     else
-        local names = {}
         if do_refresh then
             -- Ask GitHub again, one entry at a time (a full refresh is slow
             -- and counts against GitHub's rate limit).
             local st = rpc("machine.update.status")
-            for name, v in pairs(st and st.version_info or {}) do
-                if type(v) == "table" and v.configured_type == "git_repo" then names[#names + 1] = name end
-            end
-            for id in pairs(found) do
-                local name = entry_for(id, names)
+            local cands = moonraker_cands(st and st.version_info)
+            for _, s in pairs(found) do
+                local name = entry_for(s, cands)
                 if name then
                     scr_status:set("Checking " .. name .. "...")
                     local ok, rerr = rpc("machine.update.refresh", {name = name})
                     if not ok then helix.log.info("refresh " .. name .. ": " .. tostring(rerr)) end
                 end
             end
-            names = {}
         end
         local st, serr = rpc("machine.update.status")
         if not st then
@@ -910,11 +958,9 @@ local function load_screen(do_refresh)
             return
         end
         local info = st.version_info or {}
-        for name, v in pairs(info) do
-            if type(v) == "table" and v.configured_type == "git_repo" then names[#names + 1] = name end
-        end
-        for id, s in pairs(found) do
-            local name = entry_for(id, names)
+        local cands = moonraker_cands(info)
+        for _, s in pairs(found) do
+            local name = entry_for(s, cands)
             local v = name and info[name]
             if v then
                 s.entry = name

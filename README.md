@@ -96,6 +96,30 @@ The update scripts need root, and Moonraker runs as `lava`. So `install.sh` adds
 
 Anything on your network that can reach Firmware Config can already run its actions as root. This action only runs update scripts that are already in `/home/lava/printer_data`.
 
+### Screen tab
+
+Every printer except a plain Klipper one gets a **Screen** tab: the HelixScreen plugins in `config/helixscreen/plugins/`, the version each one's `manifest.json` gives, the latest version and whether an update is waiting. **Refresh** asks GitHub again for those plugins only. Tap a plugin to update it; the screen loads the new version within a minute or two (it is told to copy the plugin files again, see helixscreen#2254).
+
+- Zmod, FLSun T1 and Kiln OS: the update comes through Moonraker's update manager (`machine.update.upgrade`), from the `[update_manager]` entry of the plugin's git clone. A clone with local changes is shown but not updated.
+- Snapmaker U1: through the plugin's `update.sh` (see Updates tab). A plugin listed in the Screen tab is left out of the Updates tab.
+- A plugin copied in by hand has no update source and says so.
+
+#### Screen tab: third-party plugins
+
+The plugin folder is a link to a git clone, and Moonraker doesn't say where a link points. So the Screen tab has to be told which update source belongs to which plugin. It checks, in this order:
+
+1. **The plugin's own `manifest.json`.** Add an `updates` block (HelixScreen skips keys it doesn't know):
+
+   ```json
+   "updates": {"entry": "my-helix-plugin", "repo": "me/my-helix-plugin"}
+   ```
+
+   `entry` is the name of the Moonraker `[update_manager <entry>]` section your install adds (on the Snapmaker U1: the folder in `/home/lava/printer_data` that holds `snapmaker_u1/update.sh` or `paxx/update.sh`). `repo` is the GitHub repository, used when the entry name differs on some printer.
+2. **[`plugin-manager/known_plugins.lua`](plugin-manager/known_plugins.lua).** For a plugin whose manifest you don't control: open a pull request that adds a line with its `id`, `entry` and `repo`.
+3. **The name.** An update entry named like the plugin folder (`<id>`, `<id>-helixscreen`, `helixscreen-<id>`, `helix-<id>`, `<id>-helix`) matches without either of the above.
+
+For updates to work at all, install the plugin as a git clone with an `[update_manager]` entry and link `config/helixscreen/plugins/<id>` to the clone's plugin folder (as this plugin's `install.sh` does). On the U1, ship an `update.sh` in `snapmaker_u1/` or `paxx/` that sets `REPO=<owner>/<repo>` on a line of its own; `paxx/update.sh` here is a template.
+
 ### Install on the U1
 
 The U1's Moonraker has no update manager and the U1 has no git, so `paxx/update.sh` installs and updates it from GitHub. Over SSH, as root:
