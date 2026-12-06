@@ -75,9 +75,16 @@ function status:set(text)
 end
 local hint = helix.subject.string("hint", "")
 local tile_line = helix.subject.string("tile_line", "-")
--- Snapmaker U1 tabs: 0 = Settings (Firmware Config), 1 = Updates
+-- Tabs: 0 = Plugins (Settings on the U1: Firmware Config), 1 = Updates
+-- (U1 only), 2 = Screen (updates for HelixScreen's own plugins)
 local tab = helix.subject.int("tab", 0)
 local show_tabs = helix.subject.int("show_tabs", 0)
+local has_u1_tab = helix.subject.int("has_u1_tab", 0)
+local tab0_label = helix.subject.string("tab0_label", "Plugins")
+local screen_tab_label = helix.subject.string("screen_tab_label", "Screen")
+local scr_status = helix.subject.string("scr_status", "")
+local scr_hint = helix.subject.string("scr_hint",
+    "HelixScreen's own plugins. Refresh asks GitHub for new versions; tap a plugin to update it. The screen loads the new version within a minute or two.")
 local updates_tab_label = helix.subject.string("updates_tab_label", "Updates")
 local upd_status = helix.subject.string("upd_status", "")
 local upd_hint = helix.subject.string("upd_hint",
@@ -423,8 +430,10 @@ load = function()
         return
     end
     hint:set(backend.hint)
-    show_tabs:set(backend == paxx and 1 or 0)
-    if backend ~= paxx and tab:get() ~= 0 then tab:set(0) end
+    show_tabs:set(1)
+    has_u1_tab:set(backend == paxx and 1 or 0)
+    tab0_label:set(backend == paxx and "Settings" or "Plugins")
+    if backend ~= paxx and tab:get() == 1 then tab:set(0) end
     local found, err = backend.load()
     loading = false
     if not found then
@@ -734,6 +743,259 @@ local function ask_update_all()
     })
 end
 
+-- ---------- screen plugins: updates ----------
+--
+-- The plugins in config/helixscreen/plugins/ and where their updates come
+-- from:
+--   Zmod, FLSUN_Updater: the Moonraker update manager entry of the clone the
+--     plugin folder links to (machine.update.*). The link itself can't be
+--     read through Moonraker, so an entry belongs to a folder by name: KNOWN
+--     below, or the same name, or the name with "helix"/"helixscreen" added.
+--   Snapmaker U1: no update manager; the Updates tab's update.sh entries,
+--     by the same names.
+-- A folder with neither (a copy uploaded by hand) shows its manifest
+-- version and "No update source".
+
+local SCREEN_DIR = "helixscreen/plugins"
+-- update entry / plugin folder name -> screen plugin id
+local KNOWN = {
+    ["lanetag-helixscreen"] = "lanetag",
+    ["helix-plugin-manager"] = "plugin-manager",
+}
+
+local screen = {}         -- id -> {id, title, version, entry, installed, latest, state, can}
+local scr_busy = nil      -- the entry being updated
+local scr_loading = false
+
+local scr_list = helix.ui.table("screen", {
+    columns = {{title = "Plugin", width = 38}, {title = "Installed", width = 22},
+               {title = "Latest", width = 18}, {title = ""}},
+    on_activate = function(key) ask_screen_update(key) end,
+})
+
+local function entry_for(id, names)
+    for _, n in ipairs(names) do
+        if KNOWN[n] == id then return n end
+    end
+    for _, n in ipairs(names) do
+        if n == id or n == id .. "-helixscreen" or n == "helixscreen-" .. id
+                or n == "helix-" .. id or n == id .. "-helix" then
+            return n
+        end
+    end
+    return nil
+end
+
+-- "v0.2.1-0" -> "v0.2.1"; "v0.2.1-3" stays (commits past the tag)
+local function short(v)
+    v = tostring(v or "")
+    return (v:gsub("%-0$", ""))
+end
+
+local function render_screen()
+    local ids = {}
+    for id in pairs(screen) do ids[#ids + 1] = id end
+    table.sort(ids, function(a, b) return screen[a].title:lower() < screen[b].title:lower() end)
+    local rows, n = {}, 0
+    for _, id in ipairs(ids) do
+        local s = screen[id]
+        local state = s.state
+        if scr_busy and scr_busy == s.entry then state = "Updating..." end
+        if state == "Update" then n = n + 1 end
+        rows[#rows + 1] = {key = id, s.title, s.installed ~= "" and s.installed or "?",
+                           s.latest ~= "" and s.latest or "-", state}
+    end
+    scr_list:set_rows(rows)
+    screen_tab_label:set(n > 0 and string.format("Screen (%d)", n) or "Screen")
+    return n, #ids
+end
+
+-- The folders in config/helixscreen/plugins and their manifests.
+local function read_screen_plugins()
+    local res, err = rpc("server.files.get_directory", {path = "config/" .. SCREEN_DIR, extended = false})
+    if not res then return nil, err end
+    local found = {}
+    for _, d in ipairs(res.dirs or {}) do
+        local id = d.dirname
+        if type(id) == "string" and id:sub(1, 1) ~= "." then
+            local title, version = id, ""
+            local text = helix.moonraker.download("config", SCREEN_DIR .. "/" .. id .. "/manifest.json")
+            local m = text and helix.json.decode(text)
+            if type(m) == "table" then
+                title = type(m.name) == "string" and m.name or id
+                version = type(m.version) == "string" and m.version or ""
+            end
+            found[id] = {id = id, title = title, version = version, entry = nil,
+                         installed = version ~= "" and ("v" .. version:gsub("^v", "")) or "",
+                         latest = "", state = "No update source", can = false}
+        end
+    end
+    return found
+end
+
+local function load_screen(do_refresh)
+    if scr_loading or not backend then return end
+    scr_loading = true
+    local found, err = read_screen_plugins()
+    if not found then
+        scr_loading = false
+        screen = {}
+        render_screen()
+        scr_status:set("Can't read " .. SCREEN_DIR .. ": " .. tostring(err))
+        return
+    end
+    if backend == paxx then
+        local res = rpc("server.paxx_settings.updates")
+        local names, by = {}, {}
+        for _, p in ipairs(res and res.plugins or {}) do
+            if type(p.name) == "string" then
+                names[#names + 1] = p.name
+                by[p.name] = p
+            end
+        end
+        for id, s in pairs(found) do
+            local name = entry_for(id, names)
+            local p = name and by[name]
+            if p then
+                s.entry = name
+                if p.installed and p.installed ~= "" then s.installed = p.installed end
+                s.latest = tostring(p.latest or "")
+                s.can = true
+                if s.installed:sub(1, 5) == "main@" then s.state = "main"
+                elseif p.update then s.state = "Update"
+                elseif s.latest == "" then s.state = "?"
+                else s.state = "Up to date" end
+            end
+        end
+    else
+        local names = {}
+        if do_refresh then
+            -- Ask GitHub again, one entry at a time (a full refresh is slow
+            -- and counts against GitHub's rate limit).
+            local st = rpc("machine.update.status")
+            for name, v in pairs(st and st.version_info or {}) do
+                if type(v) == "table" and v.configured_type == "git_repo" then names[#names + 1] = name end
+            end
+            for id in pairs(found) do
+                local name = entry_for(id, names)
+                if name then
+                    scr_status:set("Checking " .. name .. "...")
+                    local ok, rerr = rpc("machine.update.refresh", {name = name})
+                    if not ok then helix.log.info("refresh " .. name .. ": " .. tostring(rerr)) end
+                end
+            end
+            names = {}
+        end
+        local st, serr = rpc("machine.update.status")
+        if not st then
+            scr_loading = false
+            screen = found
+            render_screen()
+            scr_status:set("Update manager: " .. tostring(serr))
+            return
+        end
+        local info = st.version_info or {}
+        for name, v in pairs(info) do
+            if type(v) == "table" and v.configured_type == "git_repo" then names[#names + 1] = name end
+        end
+        for id, s in pairs(found) do
+            local name = entry_for(id, names)
+            local v = name and info[name]
+            if v then
+                s.entry = name
+                s.installed = short(v.version)
+                s.latest = short(v.remote_version)
+                if v.is_dirty or v.is_valid == false or v.corrupt then
+                    s.state = v.is_dirty and "Local changes" or "Invalid"
+                elseif v.version ~= v.remote_version and v.remote_version ~= "?" then
+                    s.state = "Update"
+                    s.can = true
+                else
+                    s.state = "Up to date"
+                end
+            end
+        end
+        if st.busy then scr_status:set("The update manager is busy") end
+    end
+    scr_loading = false
+    screen = found
+    local n, total = render_screen()
+    if not scr_busy then
+        scr_status:set(string.format("%d screen %s, %d %s", total, total == 1 and "plugin" or "plugins",
+                                     n, n == 1 and "update" or "updates"))
+    end
+end
+
+-- The screen copies plugin files only on connect or when a file changes
+-- under config/helixscreen/plugins/ (helixscreen#2254); an update changes
+-- files behind the link, so make and remove an empty folder there.
+local function resync_screen()
+    local p = "config/" .. SCREEN_DIR .. "/.sync"
+    rpc("server.files.post_directory", {path = p})
+    rpc("server.files.delete_directory", {path = p, force = true})
+end
+
+local function screen_refuse_reason()
+    if scr_busy then return scr_busy .. " is still updating" end
+    local ps = helix.printer.get("print_state")
+    if ps == "printing" or ps == "paused" then return "Not while a print is running" end
+    return nil
+end
+
+local function screen_update(id)
+    local s = screen[id]
+    if not s then return end
+    if backend == paxx then
+        run_update(s.entry, s.title)
+        return
+    end
+    scr_busy = s.entry
+    render_screen()
+    scr_status:set("Updating " .. s.title .. "...")
+    local ok, err = rpc("machine.update.upgrade", {name = s.entry})
+    scr_busy = nil
+    if not ok then
+        helix.ui.toast(s.title .. ": " .. tostring(err), "error")
+    else
+        resync_screen()
+        helix.ui.toast(s.title .. " updated; the screen loads it within a minute or two", "success")
+    end
+    load_screen(false)
+end
+
+function ask_screen_update(id)
+    local s = screen[id]
+    if not s then return end
+    if not s.entry then
+        helix.ui.toast(s.title .. ": no update source (copied by hand). Install it from git to get updates here.", "info")
+        return
+    end
+    if s.state == "Local changes" or s.state == "Invalid" then
+        helix.ui.toast(s.title .. ": the clone has local changes; update it from the web UI", "warning")
+        return
+    end
+    if backend == paxx then
+        ask_update(s.entry)
+        return
+    end
+    if s.state ~= "Update" then
+        helix.ui.toast(s.title .. " is up to date. Refresh asks GitHub again.", "info")
+        return
+    end
+    local why = screen_refuse_reason()
+    if why then
+        helix.ui.toast(why, "warning")
+        return
+    end
+    helix.ui.confirm("Update " .. s.title .. "?",
+        "Moonraker's update manager updates " .. s.entry .. " from " .. s.installed .. " to " .. s.latest
+        .. ". The screen then loads the new version; a plugin that asks for a new permission waits for you in Settings > Plugins.", {
+        severity = "info",
+        confirm_text = "Update",
+        on_confirm = function() screen_update(id) end,
+    })
+end
+
 -- ---------- entry points ----------
 
 local function open_page()
@@ -746,11 +1008,31 @@ local function open_page()
     })
     load()
     if backend == paxx and tab:get() == 1 then load_updates() end
+    if tab:get() == 2 then load_screen(false) end
 end
 
 helix.ui.on("open", function() open_page() end)
 helix.ui.on("refresh", function()
-    if backend == paxx and tab:get() == 1 then load_updates() else load() end
+    local t = tab:get()
+    if t == 2 then
+        local why = screen_refuse_reason()
+        if why then
+            helix.ui.toast(why, "warning")
+        else
+            scr_status:set("Checking for updates...")
+            load_screen(true)
+        end
+    elseif backend == paxx and t == 1 then
+        load_updates()
+    else
+        load()
+    end
+end)
+helix.ui.on("tab_screen", function()
+    if not backend then return end
+    tab:set(2)
+    scr_status:set("Reading the screen plugins...")
+    load_screen(false)
 end)
 helix.ui.on("tab_settings", function()
     tab:set(0)
