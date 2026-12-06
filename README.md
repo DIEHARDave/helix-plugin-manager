@@ -112,6 +112,14 @@ A plugin copied in by hand whose manifest names no repository has no update sour
 
 On Zmod and the FLSun T1 the first tab is **Software**: the printer's plugins. A HelixScreen plugin's own update entry (such as `lanetag-helixscreen`) is listed only in the HelixScreen tab, not in Software. This plugin is in both, so it can be turned off in Software.
 
+#### Plugins you can install from the screen
+
+| Plugin | What it does |
+|---|---|
+| [LaneTag](https://github.com/DIEHARDave/lanetag-helixscreen) (`lanetag-helixscreen`) | Spool tags on the screen: reads, writes and assigns NFC spool tags. Needs [LaneTag for Klipper](https://github.com/DIEHARDave/lanetag-klipper) on the printer or a LaneTag Station Wi-Fi. |
+
+Each comes from its repository's latest GitHub release. To add yours, see below.
+
 #### HelixScreen tab: third-party plugins
 
 The simplest way: publish GitHub releases, and add an `updates` block to the plugin's `manifest.json` (HelixScreen skips keys it doesn't know):
@@ -122,7 +130,7 @@ The simplest way: publish GitHub releases, and add an `updates` block to the plu
 
 `repo` is the GitHub repository. `path` is the plugin's folder in it, the one holding `manifest.json` (default: the plugin id; `""` for the repository's top level). The release tag should match the manifest's `version` (`v1.2.0` and `1.2.0` both match). Copy the plugin folder onto a printer once, and from then on the HelixScreen tab updates it.
 
-To be listed for installing, open a pull request that adds a line to [`plugin-manager/known_plugins.lua`](plugin-manager/known_plugins.lua) with its `id`, `repo`, `path` and `title`.
+To be listed for installing, open a pull request that adds a line to [`plugin-manager/known_plugins.lua`](plugin-manager/known_plugins.lua) with its `id`, `repo`, `path`, `title` and `about` (one line for the Install dialog), and a row to the table above.
 
 A plugin installed as a git clone with an update entry is matched to its entry in this order: the manifest's `updates.entry` (or `updates.repo`), then `known_plugins.lua` (`entry`, `repo`), then the name (`<id>`, `<id>-helixscreen`, `helixscreen-<id>`, `helix-<id>`, `<id>-helix`). On the U1, `entry` is the folder in `/home/lava/printer_data` that holds `snapmaker_u1/update.sh` or `paxx/update.sh`; that script sets `REPO=<owner>/<repo>` on a line of its own (`paxx/update.sh` here is a template).
 

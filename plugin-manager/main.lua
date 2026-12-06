@@ -1081,7 +1081,8 @@ local function gh_fill(found, cands)
     for _, k in ipairs(KNOWN) do
         if k.repo and not found[k.id] then
             local s = {id = k.id, title = k.title or k.id, version = "", installed = "",
-                       latest = "", state = "Install", can = false, missing = true}
+                       latest = "", state = "Install", can = false, missing = true,
+                       about = type(k.about) == "string" and k.about or nil}
             local n = entry_for(s, cands)
             if n then
                 s.state = "Off"
@@ -1354,7 +1355,8 @@ local function ask_gh(id)
     local what = s.missing and (s.title .. " " .. s.latest)
         or (s.latest .. " (installed: " .. s.installed .. ")")
     helix.ui.confirm(verb .. " " .. s.title .. "?",
-        "Downloads " .. what .. " from github.com/" .. s.gh.repo .. " into config/" .. SCREEN_DIR .. "/" .. id .. ". "
+        (s.missing and s.about and (s.about .. " ") or "")
+        .. "Downloads " .. what .. " from github.com/" .. s.gh.repo .. " into config/" .. SCREEN_DIR .. "/" .. id .. ". "
         .. (s.missing and "Then turn it on in Settings > Plugins."
             or "The screen then loads the new version; a plugin that asks for a new permission waits for you in Settings > Plugins."), {
         severity = "info",

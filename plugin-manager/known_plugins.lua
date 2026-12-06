@@ -13,12 +13,15 @@
 --          entry is installed and updated from (its latest release)
 --   path   the plugin's folder in that repository (default: id)
 --   title  the name shown before the plugin is installed
+--   about  one line for the Install dialog: what it does and what it needs
 --
 -- To add a plugin, open a pull request that adds a line here.
 
 return {
     {id = "lanetag", entry = "lanetag-helixscreen", repo = "DIEHARDave/lanetag-helixscreen",
-     path = "lanetag", title = "LaneTag"},
+     path = "lanetag", title = "LaneTag",
+     about = "Spool tags on the screen: reads, writes and assigns NFC spool tags. Needs LaneTag for Klipper on the printer or a LaneTag Station Wi-Fi."},
     {id = "plugin-manager", entry = "helix-plugin-manager", repo = "DIEHARDave/helix-plugin-manager",
-     path = "plugin-manager", title = "Printer Plugins"},
+     path = "plugin-manager", title = "Printer Plugins",
+     about = "Turns the printer's plugins on or off and updates HelixScreen plugins."},
 }
