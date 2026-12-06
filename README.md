@@ -85,16 +85,21 @@ Changes are refused while a print is running or paused, and while another change
 
 ### Install on the U1
 
-The U1's Moonraker has no update manager and the U1 has no git, so install by hand. From a computer with this repository:
+The U1's Moonraker has no update manager and the U1 has no git, so `paxx/update.sh` installs and updates it from GitHub. Over SSH, as root:
 
 ```sh
-scp -r helix-plugin-manager root@<u1-ip>:/home/lava/printer_data/
-ssh root@<u1-ip> sh /home/lava/printer_data/helix-plugin-manager/install.sh
+curl -fsSL https://raw.githubusercontent.com/DIEHARDave/helix-plugin-manager/main/paxx/update.sh | bash
 ```
 
-To update, copy the folder again and run `install.sh` again.
+It downloads the latest release to `/home/lava/printer_data/helix-plugin-manager` and runs `install.sh`. To update later:
 
-It links the plugin into `helixscreen/plugins`, links `paxx/paxx_settings.py` into Moonraker's components, adds `extended/moonraker/90_helix_plugin_manager.cfg` and restarts Moonraker. A firmware update removes the component link: run `install.sh` again. `uninstall.sh` removes all three.
+```sh
+bash /home/lava/printer_data/helix-plugin-manager/paxx/update.sh
+```
+
+It does nothing when the latest release is already installed (`FORCE=1` installs it again). `bash .../paxx/update.sh main` takes the newest commit on `main` instead of a release. If `install.sh` fails, the previous copy is put back. It refuses to run while a print is running or paused.
+
+`install.sh` links the plugin into `helixscreen/plugins`, links `paxx/paxx_settings.py` into Moonraker's components, adds `extended/moonraker/90_helix_plugin_manager.cfg` and restarts Moonraker. A firmware update removes the component link: run `install.sh` again. `uninstall.sh` removes all three.
 
 ## Then, on the screen
 
