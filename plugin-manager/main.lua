@@ -931,8 +931,15 @@ local GH_API = "https://api.github.com/repos/"
 local GH_RAW = "https://raw.githubusercontent.com/"
 local GH_MAX_BYTES = 1024 * 1024  -- a plugin folder bigger than this is refused
 local gh_latest = {}  -- repo -> {tag =, err =}, until Refresh
+-- HelixScreen 1.1.x aborts on a plugin's HTTPS request (seen on an FLSun T1,
+-- v1.1.2: the screen crashes and restarts), so GitHub is never asked there.
+-- The running version comes from Moonraker's update manager when it lists
+-- HelixScreen; a screen it doesn't list (Kiln OS, Snapmaker U1) is asked.
+local GH_OLD_SCREEN = "needs HelixScreen 1.2 or newer (1.1 crashes on GitHub requests)"
+local gh_off = nil  -- nil, or why GitHub isn't asked
 
 local function gh_get(url, accept)
+    if gh_off then return nil, gh_off end
     if not (helix.http and helix.http.get) then
         return nil, "this HelixScreen has no helix.http"
     end
@@ -949,6 +956,7 @@ end
 
 -- What a failed GitHub request shows in the state column.
 local function gh_err_state(err)
+    if err == GH_OLD_SCREEN then return "Needs 1.2" end
     err = tostring(err):lower()
     if err:find("permission", 1, true) then return "Allow http" end
     if err:find("rate limit", 1, true) then return "Rate limit" end
@@ -1257,6 +1265,9 @@ local function load_screen(do_refresh)
             return
         end
         local info = st.version_info or {}
+        local hs = info.helixscreen
+        local ver = type(hs) == "table" and tostring(hs.version or "") or ""
+        gh_off = (ver:match("^v?%d") and vcmp(ver, "1.2.0") < 0) and GH_OLD_SCREEN or nil
         cands = moonraker_cands(info)
         for _, s in pairs(found) do
             local name = entry_for(s, cands)
