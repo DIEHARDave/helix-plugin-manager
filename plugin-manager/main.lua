@@ -938,13 +938,42 @@ local gh_latest = {}  -- repo -> {tag =, err =}, until Refresh
 local GH_OLD_SCREEN = "needs HelixScreen 1.2 or newer (1.1 crashes on GitHub requests)"
 local gh_off = nil  -- nil, or why GitHub isn't asked
 
+-- Some builds abort on any plugin HTTPS request, whatever the version (the
+-- Centauri Carbon one the FLSun T1 runs: 1.1.2 and 1.2.0-alpha.6 both). A
+-- flag in Moonraker's database is set before the first request and cleared
+-- once one returns; still set at the next start means the screen died
+-- mid-request, so GitHub stays off until Refresh on the HelixScreen tab.
+local GH_CRASHED = "a GitHub request crashed this screen last time; tap Refresh to try again"
+local gh_latch = nil  -- nil (unread), "crashed", "trying" or "ok"
+
+local function gh_latch_set(value)
+    rpc("server.database.post_item", {namespace = DB_NS, key = "gh_trying", value = value})
+end
+
+local function gh_crashed()
+    if gh_latch == nil then
+        local res = rpc("server.database.get_item", {namespace = DB_NS, key = "gh_trying"})
+        gh_latch = (type(res) == "table" and res.value == true) and "crashed" or "trying"
+        if gh_latch == "crashed" then
+            helix.log.info("GitHub off: the last request crashed the screen")
+        end
+    end
+    return gh_latch == "crashed"
+end
+
 local function gh_get(url, accept)
     if gh_off then return nil, gh_off end
+    if gh_crashed() then return nil, GH_CRASHED end
     if not (helix.http and helix.http.get) then
         return nil, "this HelixScreen has no helix.http"
     end
+    if gh_latch == "trying" then gh_latch_set(true) end
     local r, err = helix.http.get(url, {timeout_ms = 30000,
         headers = {Accept = accept or "application/vnd.github+json"}})
+    if gh_latch == "trying" then
+        gh_latch = "ok"
+        gh_latch_set(false)
+    end
     if not r then return nil, tostring(err) end
     if r.status == 403 or r.status == 429 then
         return nil, "GitHub's rate limit (60 an hour); try again later"
@@ -957,6 +986,7 @@ end
 -- What a failed GitHub request shows in the state column.
 local function gh_err_state(err)
     if err == GH_OLD_SCREEN then return "Needs 1.2" end
+    if err == GH_CRASHED then return "Crashed" end
     err = tostring(err):lower()
     if err:find("permission", 1, true) then return "Allow http" end
     if err:find("rate limit", 1, true) then return "Rate limit" end
@@ -1300,6 +1330,7 @@ local function load_screen(do_refresh)
         local line = string.format("%d HelixScreen %s, %d %s", total, total == 1 and "plugin" or "plugins",
                                    n, n == 1 and "update" or "updates")
         if more > 0 then line = line .. string.format(", %d to install", more) end
+        if gh_latch == "crashed" then line = line .. "; GitHub off (crashed the screen)" end
         scr_status:set(line)
     end
 end
@@ -1569,6 +1600,8 @@ helix.ui.on("refresh", function()
             helix.ui.toast(why, "warning")
         else
             scr_status:set("Checking for updates...")
+            -- A tap is the one way back after a crash (see GH_CRASHED).
+            if gh_latch == "crashed" then gh_latch = "trying" end
             load_screen(true)
         end
     elseif backend == paxx and t == 1 then
