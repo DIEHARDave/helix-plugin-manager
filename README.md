@@ -89,7 +89,7 @@ On the U1 the page has two tabs: **Settings** (the list above) and **Updates**. 
 
 - Tap a plugin to update it, or **Update all** to update every listed plugin, one after the other.
 - The update runs in the background. It may restart Klipper or Moonraker; the screen reconnects and says when it is done.
-- The plugin setting **Snapmaker U1 updates: newest commit on main** updates to `main` instead of the latest release, for trying a fix before it is released.
+- The **Channel** button switches between `release` (the latest release, the default) and `main` (the newest commit on `main`, for trying a fix before it is released). The choice is kept on the printer, in `/home/lava/printer_data/.helix_plugin_update_channel`.
 - Updates are refused while a print is running or paused, and while another update or Firmware Config change is running.
 
 The update scripts need root, and Moonraker runs as `lava`. So `install.sh` adds a Firmware Config action (**Actions > Plugins > Update plugins**, from `paxx/30_actions_helix_plugin_updates.yaml`) that runs them as root. The screen tells it which plugin to update. Run from the Firmware Config web page, the action updates every plugin to its latest release. The output is in `/run/helix-plugin-update/log`.

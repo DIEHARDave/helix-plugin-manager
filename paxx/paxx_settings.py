@@ -74,6 +74,9 @@ TITLES = {
     "helix-plugin-manager": "Printer Plugins",
 }
 LATEST_TTL = 1800  # seconds a GitHub "latest release" answer is kept
+# The Updates tab's channel (release or main). Outside the plugin folder,
+# which an update replaces.
+CHANNEL_FILE = os.path.join(PRINTER_DATA, ".helix_plugin_update_channel")
 
 
 class PaxxSettings:
@@ -91,6 +94,8 @@ class PaxxSettings:
                                 self._ep_updates)
         self._register_endpoint("/server/paxx_settings/update", "POST",
                                 self._ep_update)
+        self._register_endpoint("/server/paxx_settings/channel", "POST",
+                                self._ep_channel)
 
     def _register_endpoint(self, path: str, method: str, cb: Any) -> None:
         try:
@@ -357,7 +362,24 @@ class PaxxSettings:
         except Exception as e:
             ready, why = False, "Firmware Config is not answering: %s" % e
         return {"plugins": plugins, "job": self._update_job(),
-                "ready": ready, "why": why}
+                "ready": ready, "why": why, "channel": self._channel()}
+
+    @staticmethod
+    def _channel() -> str:
+        try:
+            with open(CHANNEL_FILE) as f:
+                ch = f.read().strip()
+        except OSError:
+            return "release"
+        return ch if ch in ("release", "main") else "release"
+
+    async def _ep_channel(self, web_request: Any) -> Dict[str, Any]:
+        channel = web_request.get_str("channel")
+        if channel not in ("release", "main"):
+            raise self.server.error("Unknown channel %s" % channel, 400)
+        with open(CHANNEL_FILE, "w") as f:
+            f.write(channel + "\n")
+        return {"channel": channel}
 
     async def _ep_updates(self, web_request: Any) -> Dict[str, Any]:
         return await self.eventloop.run_in_thread(self._updates)
@@ -373,7 +395,7 @@ class PaxxSettings:
 
     async def _ep_update(self, web_request: Any) -> Dict[str, Any]:
         name = web_request.get_str("name")
-        channel = web_request.get_str("channel", "release")
+        channel = web_request.get_str("channel", self._channel())
         if channel not in ("release", "main"):
             raise self.server.error("Unknown channel %s" % channel, 400)
         names = [p["name"] for p in self._plugins()]

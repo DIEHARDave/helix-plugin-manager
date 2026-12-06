@@ -603,8 +603,13 @@ local upd_list = helix.ui.table("updates", {
     on_activate = function(key) ask_update(key) end,
 })
 
+-- The update channel lives on the printer (the paxx_settings component), so
+-- the U1-only choice is not a plugin setting every printer would show.
+local upd_channel = "release"
+local channel_label = helix.subject.string("channel_label", "Channel: release")
+
 local function channel()
-    return helix.settings.get("u1_main") and "main" or "release"
+    return upd_channel
 end
 
 local function upd_state_text(u)
@@ -660,6 +665,8 @@ load_updates = function()
     updates = found
     upd_job = type(res.job) == "table" and res.job or {}
     upd_ready = res.ready == true
+    upd_channel = res.channel == "main" and "main" or "release"
+    channel_label:set("Channel: " .. upd_channel)
     -- The update this screen started has ended: say how. A job that began
     -- before ours is not it.
     local j = upd_job
@@ -1055,8 +1062,24 @@ end)
 helix.ui.on("update_all", function() ask_update_all() end)
 
 helix.settings.on_change("show_ghzserg", function() render() end)
-helix.settings.on_change("u1_main", function()
-    if backend == paxx then load_updates() end
+helix.ui.on("toggle_channel", function()
+    if backend ~= paxx then return end
+    local new = channel() == "main" and "release" or "main"
+    local function apply()
+        local res, err = rpc("server.paxx_settings.channel", {channel = new})
+        if not res then
+            helix.ui.toast("Channel: " .. tostring(err), "error")
+        end
+        load_updates()
+    end
+    if new == "main" then
+        helix.ui.confirm("Update from main?",
+            "Updates then take the newest commit on main: work that is not released yet, for trying a fix before it is tagged.", {
+            severity = "warning", confirm_text = "Use main", on_confirm = apply,
+        })
+    else
+        apply()
+    end
 end)
 
 -- Klipper back after a restart (ours or anyone's): the files may have changed.
