@@ -56,6 +56,10 @@ main() {
         */*) here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2> /dev/null && pwd)" ;;
     esac
     [ -n "$here" ] && [ -f "${here}/plugin-manager/manifest.json" ] && repo_dir="$here"
+    # Leave the folder this ran from: the swap deletes it, and a service
+    # restarted from a deleted folder fails os.getcwd() (pushraker's Apprise
+    # did, 2026-12-06).
+    cd / || die "cannot cd /"
 
     local state
     state=$(curl -s -m 5 "${MOONRAKER}/printer/objects/query?print_stats=state" 2> /dev/null \
