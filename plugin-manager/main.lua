@@ -80,6 +80,9 @@ local tile_line = helix.subject.string("tile_line", "-")
 local tab = helix.subject.int("tab", 0)
 local show_tabs = helix.subject.int("show_tabs", 0)
 local has_u1_tab = helix.subject.int("has_u1_tab", 0)
+-- 0 on Kiln OS: its plugins are switched in its own panel, so the page
+-- opens on the HelixScreen tab and has no Software tab.
+local has_tab0 = helix.subject.int("has_tab0", 1)
 local tab0_label = helix.subject.string("tab0_label", "Software")
 local screen_tab_label = helix.subject.string("screen_tab_label", "HelixScreen")
 local scr_status = helix.subject.string("scr_status", "")
@@ -421,16 +424,17 @@ load = function()
         local found
         found, why = detect()
         if found == "kiln" then
-            -- Kiln switches its plugins in its own panel; the HelixScreen tab
-            -- (Moonraker's update manager) works here as elsewhere.
+            -- Kiln switches its plugins in its own panel (no plugin call opens
+            -- it), so there is no Software tab: the page is the HelixScreen tab.
             loading = false
             on_kiln = true
             plugins = {}
             render()
             show_tabs:set(1)
             has_u1_tab:set(0)
+            has_tab0:set(0)
             tab0_label:set("Software")
-            if tab:get() == 1 then tab:set(0) end
+            tab:set(2)
             status:set("Kiln OS: switch plugins in Settings > Printer > Plugins")
             hint:set("The HelixScreen tab updates HelixScreen's own plugins.")
             return
@@ -447,6 +451,7 @@ load = function()
     end
     hint:set(backend.hint)
     show_tabs:set(1)
+    has_tab0:set(1)
     has_u1_tab:set(backend == paxx and 1 or 0)
     tab0_label:set(backend == paxx and "System" or "Software")
     if backend ~= paxx and tab:get() == 1 then tab:set(0) end
@@ -1415,6 +1420,7 @@ helix.ui.on("tab_screen", function()
     load_screen(false)
 end)
 helix.ui.on("tab_settings", function()
+    if on_kiln then return end
     tab:set(0)
     load()
 end)
