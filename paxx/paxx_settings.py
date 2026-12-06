@@ -19,11 +19,25 @@
 # need typed input (Spoolman host, chamber heater IP): use the Firmware
 # Config web page for those.
 #
+# Plugin updates (the screen's Updates tab):
+#
+#   GET  /server/paxx_settings/updates  plugins in /home/lava/printer_data
+#                                       with an update.sh, their installed
+#                                       and latest versions, the last update
+#   POST /server/paxx_settings/update   name=<plugin|all> channel=<release|main>
+#
+# The update scripts need root and Moonraker runs as lava, so an update goes
+# through Firmware Config's "helix-plugin-update" action
+# (30_actions_helix_plugin_updates.yaml, copied by install.sh), with the
+# plugin and channel in UPD_REQUEST. The action runs them detached and
+# reports in UPD_DIR.
+#
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import json
 import logging
 import os
+import re
 import subprocess
 import time
 import urllib.parse
@@ -44,16 +58,39 @@ PROTECTED_IDS = (
 )
 JOB_TIMEOUT = 900  # seconds: curl gives up after this
 
+# ---- plugin updates
+PRINTER_DATA = "/home/lava/printer_data"
+UPDATE_SCRIPTS = ("snapmaker_u1/update.sh", "paxx/update.sh")
+UPD_ACTION = "helix-plugin-update"
+UPD_REQUEST = "/tmp/helix_plugin_update.request"
+UPD_DIR = "/run/helix-plugin-update"
+STAMP = ".installed_version"
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+REPO_RE = re.compile(r"^REPO=([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\s*$", re.M)
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+TITLES = {
+    "lanetag-klipper": "LaneTag for Klipper",
+    "lanetag-helixscreen": "LaneTag for HelixScreen",
+    "helix-plugin-manager": "Printer Plugins",
+}
+LATEST_TTL = 1800  # seconds a GitHub "latest release" answer is kept
+
 
 class PaxxSettings:
     def __init__(self, config: Any) -> None:
         self.server = config.get_server()
         self.eventloop = self.server.get_event_loop()
         self.proc: Optional[subprocess.Popen] = None
+        # repo -> (time asked, tag or None)
+        self.latest: Dict[str, Any] = {}
         self._register_endpoint("/server/paxx_settings/list", "GET",
                                 self._ep_list)
         self._register_endpoint("/server/paxx_settings/set", "POST",
                                 self._ep_set)
+        self._register_endpoint("/server/paxx_settings/updates", "GET",
+                                self._ep_updates)
+        self._register_endpoint("/server/paxx_settings/update", "POST",
+                                self._ep_update)
 
     def _register_endpoint(self, path: str, method: str, cb: Any) -> None:
         try:
@@ -162,6 +199,8 @@ class PaxxSettings:
                 "in the web UI" % sid, 403)
         if self._job().get("running"):
             raise self.server.error("Another change is still running", 409)
+        if self._update_job().get("running"):
+            raise self.server.error("A plugin update is still running", 409)
         if await self._printing():
             raise self.server.error(
                 "Not while a print is running: the change may restart "
@@ -197,6 +236,173 @@ class PaxxSettings:
         logging.info("paxx_settings: %s -> %s (pid %d)", sid, value,
                      self.proc.pid)
         return {"id": sid, "value": value, "changed": True}
+
+    # ------------------------------------------------------ plugin updates
+
+    @staticmethod
+    def _plugins() -> List[Dict[str, Any]]:
+        """Plugins kept in PRINTER_DATA/<name>/ with an update.sh."""
+        found = []
+        try:
+            names = sorted(os.listdir(PRINTER_DATA))
+        except OSError:
+            return found
+        for name in names:
+            path = os.path.join(PRINTER_DATA, name)
+            if (not NAME_RE.match(name) or name.endswith((".new", ".old"))
+                    or not os.path.isdir(path)):
+                continue
+            script = next((s for s in UPDATE_SCRIPTS
+                           if os.path.isfile(os.path.join(path, s))), None)
+            if script is None:
+                continue
+            repo = ""
+            try:
+                with open(os.path.join(path, script)) as f:
+                    m = REPO_RE.search(f.read(8192))
+                    repo = m.group(1) if m else ""
+            except OSError:
+                pass
+            installed = ""
+            try:
+                with open(os.path.join(path, STAMP)) as f:
+                    installed = f.read().strip()[:64]
+            except OSError:
+                pass
+            found.append({"name": name, "title": TITLES.get(name, name),
+                          "repo": repo, "script": script,
+                          "installed": installed})
+        return found
+
+    def _latest(self, repo: str) -> Optional[str]:
+        """The newest release tag on GitHub, kept for LATEST_TTL."""
+        now = time.time()
+        hit = self.latest.get(repo)
+        if hit is not None and now - hit[0] < LATEST_TTL:
+            return hit[1]
+        tag = None
+        try:
+            req = urllib.request.Request(
+                "https://api.github.com/repos/%s/releases/latest" % repo,
+                headers={"Accept": "application/vnd.github+json",
+                         "User-Agent": "helix-plugin-manager"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                tag = json.loads(r.read().decode("utf-8")).get("tag_name")
+        except Exception as e:
+            logging.info("paxx_settings: latest release of %s: %s", repo, e)
+            # Not kept as long: try again in a few minutes.
+            self.latest[repo] = (now - LATEST_TTL + 300, None)
+            return None
+        self.latest[repo] = (now, tag)
+        return tag
+
+    @staticmethod
+    def _update_job() -> Dict[str, Any]:
+        """The last plugin update, as the action's runner wrote it."""
+        try:
+            with open(os.path.join(UPD_DIR, "state.json")) as f:
+                job = json.load(f)
+        except (OSError, ValueError):
+            return {}
+        running = False
+        if "rc" not in job:
+            try:
+                with open("/proc/%d/cmdline" % int(job.get("pid", 0)),
+                          "rb") as f:
+                    running = b"helix-plugin-update" in f.read()
+            except (OSError, ValueError):
+                running = False
+        job["running"] = running
+        if not running:
+            job["result"] = "ok" if job.get("rc") == 0 else "error"
+        # The last lines of the output, for the screen.
+        try:
+            with open(os.path.join(UPD_DIR, "log"), "rb") as f:
+                f.seek(0, os.SEEK_END)
+                f.seek(max(0, f.tell() - 4096))
+                tail = ANSI_RE.sub("", f.read().decode("utf-8", "replace"))
+            lines = [ln.strip() for ln in tail.splitlines() if ln.strip()]
+            job["last_line"] = lines[-1][:200] if lines else ""
+            errors = [ln for ln in lines if "ERROR" in ln]
+            if errors and job.get("result") == "error":
+                job["error"] = errors[-1][:200]
+        except OSError:
+            pass
+        return job
+
+    @staticmethod
+    def _action_present() -> bool:
+        with urllib.request.urlopen(API + "/api/actions", timeout=15) as r:
+            groups = json.loads(r.read().decode("utf-8"))
+        return any(it.get("id") == UPD_ACTION
+                   for g in groups.values() if isinstance(g, dict)
+                   for it in g.get("items", []))
+
+    def _updates(self) -> Dict[str, Any]:
+        plugins = self._plugins()
+        for p in plugins:
+            latest = self._latest(p["repo"]) if p["repo"] else None
+            p["latest"] = latest or ""
+            inst = p["installed"]
+            # A main@ install is newer than any release by choice: it is not
+            # offered the release as an update.
+            p["update"] = bool(latest) and inst != latest \
+                and not inst.startswith("main@")
+        try:
+            ready = self._action_present()
+            why = "" if ready else (
+                "Firmware Config has no plugin update action: run "
+                "helix-plugin-manager's install.sh again (as after a "
+                "firmware update)")
+        except Exception as e:
+            ready, why = False, "Firmware Config is not answering: %s" % e
+        return {"plugins": plugins, "job": self._update_job(),
+                "ready": ready, "why": why}
+
+    async def _ep_updates(self, web_request: Any) -> Dict[str, Any]:
+        return await self.eventloop.run_in_thread(self._updates)
+
+    @staticmethod
+    def _start_update(name: str, channel: str) -> str:
+        with open(UPD_REQUEST, "w") as f:
+            f.write("%s %s\n" % (name, channel))
+        req = urllib.request.Request(
+            "%s/api/action/%s" % (API, UPD_ACTION), data=b"", method="POST")
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.read().decode("utf-8", "replace")
+
+    async def _ep_update(self, web_request: Any) -> Dict[str, Any]:
+        name = web_request.get_str("name")
+        channel = web_request.get_str("channel", "release")
+        if channel not in ("release", "main"):
+            raise self.server.error("Unknown channel %s" % channel, 400)
+        names = [p["name"] for p in self._plugins()]
+        if name != "all" and name not in names:
+            raise self.server.error("No plugin %s with an update.sh" % name,
+                                    404)
+        if self._update_job().get("running"):
+            raise self.server.error("A plugin update is still running", 409)
+        if self._job().get("running"):
+            raise self.server.error(
+                "A Firmware Config change is still running", 409)
+        if await self._printing():
+            raise self.server.error(
+                "Not while a print is running: an update may restart "
+                "Klipper", 409)
+        try:
+            out = await self.eventloop.run_in_thread(
+                self._start_update, name, channel)
+        except Exception as e:
+            raise self.server.error(
+                "Firmware Config is not answering: %s" % e, 503)
+        if "SUCCESS:" not in out:
+            lines = [ln for ln in out.splitlines() if ln.strip()
+                     and not ln.startswith("=")]
+            raise self.server.error(
+                lines[-1][:200] if lines else "the update did not start", 500)
+        logging.info("paxx_settings: plugin update %s (%s) started",
+                     name, channel)
+        return {"name": name, "channel": channel, "started": True}
 
 
 def load_component(config: Any) -> PaxxSettings:

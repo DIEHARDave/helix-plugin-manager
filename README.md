@@ -83,6 +83,19 @@ Not listed, and refused by the component too:
 
 Changes are refused while a print is running or paused, and while another change is still running.
 
+### Updates tab (U1)
+
+On the U1 the page has two tabs: **Settings** (the list above) and **Updates**. Updates lists the plugins kept in `/home/lava/printer_data/<name>/` that have an update script (`snapmaker_u1/update.sh` or `paxx/update.sh`): LaneTag for Klipper, LaneTag for HelixScreen and this plugin. Each row shows the installed version, GitHub's latest release and whether an update is waiting; the tab's title counts the waiting updates.
+
+- Tap a plugin to update it, or **Update all** to update every listed plugin, one after the other.
+- The update runs in the background. It may restart Klipper or Moonraker; the screen reconnects and says when it is done.
+- The plugin setting **Snapmaker U1 updates: newest commit on main** updates to `main` instead of the latest release, for trying a fix before it is released.
+- Updates are refused while a print is running or paused, and while another update or Firmware Config change is running.
+
+The update scripts need root, and Moonraker runs as `lava`. So `install.sh` adds a Firmware Config action (**Actions > Plugins > Update plugins**, from `paxx/30_actions_helix_plugin_updates.yaml`) that runs them as root. The screen tells it which plugin to update. Run from the Firmware Config web page, the action updates every plugin to its latest release. The output is in `/run/helix-plugin-update/log`.
+
+Anything on your network that can reach Firmware Config can already run its actions as root. This action only runs update scripts that are already in `/home/lava/printer_data`.
+
 ### Install on the U1
 
 The U1's Moonraker has no update manager and the U1 has no git, so `paxx/update.sh` installs and updates it from GitHub. Over SSH, as root:
@@ -99,7 +112,7 @@ bash /home/lava/printer_data/helix-plugin-manager/paxx/update.sh
 
 It does nothing when the latest release is already installed (`FORCE=1` installs it again). `bash .../paxx/update.sh main` takes the newest commit on `main` instead of a release. If `install.sh` fails, the previous copy is put back. It refuses to run while a print is running or paused.
 
-`install.sh` links the plugin into `helixscreen/plugins`, links `paxx/paxx_settings.py` into Moonraker's components, adds `extended/moonraker/90_helix_plugin_manager.cfg` and restarts Moonraker. A firmware update removes the component link: run `install.sh` again. `uninstall.sh` removes all three.
+`install.sh` links the plugin into `helixscreen/plugins`, links `paxx/paxx_settings.py` into Moonraker's components, adds `extended/moonraker/90_helix_plugin_manager.cfg`, adds the Firmware Config update action and restarts what changed. A firmware update removes the component link and the action: run `install.sh` (or `paxx/update.sh`) again. `uninstall.sh` removes all four.
 
 ## Then, on the screen
 

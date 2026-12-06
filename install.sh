@@ -17,8 +17,11 @@
 #       links the paxx_settings Moonraker component (paxx/paxx_settings.py),
 #       which passes Firmware Config's settings to the screen, adds
 #       extended/moonraker/90_helix_plugin_manager.cfg and restarts
-#       Moonraker. Keep the clone in /home/lava/printer_data, which a reboot
-#       keeps. A firmware update removes the component link: run this again.
+#       Moonraker. It also adds the Firmware Config action that runs plugins'
+#       update.sh as root (paxx/30_actions_helix_plugin_updates.yaml, the
+#       screen's Updates tab). Keep the clone in /home/lava/printer_data,
+#       which a reboot keeps. A firmware update removes the component link
+#       and the action: run this again.
 #
 # Running it again is safe. Then turn the plugin on in HelixScreen:
 # Settings > Plugins > Printer Plugins.
@@ -95,6 +98,19 @@ if [ "$PLATFORM" = paxx ]; then
 ' "# Printer Plugins for HelixScreen: Firmware Config settings on the screen."             "# Removed by $REPO/uninstall.sh." "[paxx_settings]" > "$CFG"
         chown lava:lava "$CFG" 2>/dev/null || true
         CHANGED=yes
+    fi
+    # Firmware Config action that runs plugins' update.sh as root (the
+    # screen's Updates tab). Firmware Config reads its files at start.
+    FUNCTIONS_DIR=/usr/local/share/firmware-config/functions
+    ACTIONS=30_actions_helix_plugin_updates.yaml
+    if [ -d "$FUNCTIONS_DIR" ]; then
+        if ! cmp -s "$REPO/paxx/$ACTIONS" "$FUNCTIONS_DIR/$ACTIONS"; then
+            install -m 644 "$REPO/paxx/$ACTIONS" "$FUNCTIONS_DIR/$ACTIONS"
+            msg "added Firmware Config > Actions > Plugins > Update plugins; restarting Firmware Config"
+            /etc/init.d/S99firmware-config restart >/dev/null 2>&1 || msg "restart Firmware Config yourself: /etc/init.d/S99firmware-config restart"
+        fi
+    else
+        msg "no Firmware Config functions folder: the Updates tab can't run updates"
     fi
     if [ "$CHANGED" = yes ]; then
         msg "restarting Moonraker for the paxx_settings component"

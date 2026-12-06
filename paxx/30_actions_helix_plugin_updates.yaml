@@ -1,0 +1,107 @@
+# Printer Plugins for HelixScreen: plugin updates on the Snapmaker U1.
+#
+# Adds Firmware Config > Actions > Plugins > Update plugins. It runs, as
+# root, the update.sh of plugins kept in /home/lava/printer_data/<name>/
+# (snapmaker_u1/update.sh or paxx/update.sh): LaneTag for Klipper, LaneTag
+# for HelixScreen, Printer Plugins, and any other plugin laid out the same.
+#
+# From the web page it updates every such plugin to its latest release.
+# The screen's Updates tab (paxx_settings component, which runs as lava)
+# writes /tmp/helix_plugin_update.request ("<name|all> <release|main>")
+# first, to pick one plugin or the main channel.
+#
+# The updates run detached, in their own session, because an install
+# script may restart Firmware Config (whose child this action is), Moonraker
+# or Klipper. Progress goes to /run/helix-plugin-update/ (root-owned):
+#   log         the update scripts' output
+#   pid         the runner while it runs
+#   state.json  name, channel, started; rc and ended once it is done
+#
+# install.sh copies this file into /usr/local/share/firmware-config/functions/
+# and restarts Firmware Config. A firmware update removes it: run
+# install.sh (or paxx/update.sh) again afterwards.
+
+actions:
+  plugins:
+    label: Plugins
+    items:
+      helix-plugin-update:
+        label: Update plugins
+        description: Updates every plugin in /home/lava/printer_data that has an update.sh (LaneTag for Klipper, LaneTag for HelixScreen, Printer Plugins) to its latest release. Runs in the background; the output is in /run/helix-plugin-update/log. Added by Printer Plugins for HelixScreen.
+        confirm: true
+        message: "Starting the plugin updates..."
+        cmd:
+          - bash
+          - -c
+          - |
+            set -u
+            # Firmware Config's umask makes 0600 files: Moonraker (lava)
+            # reads the progress.
+            umask 022
+            RUN=/run/helix-plugin-update
+            REQ=/tmp/helix_plugin_update.request
+            NAME=all
+            CHANNEL=release
+            # A request from the screen: a regular file (not a link) owned by
+            # lava, read once and removed.
+            if [ -f "$REQ" ] && [ ! -L "$REQ" ]; then
+              if [ "$(stat -c %U "$REQ")" = lava ]; then
+                read -r NAME CHANNEL < "$REQ" || true
+              fi
+              rm -f "$REQ"
+            fi
+            NAME=${NAME:-all}
+            CHANNEL=${CHANNEL:-release}
+            case "$CHANNEL" in
+              release|main) ;;
+              *) echo "ERROR: unknown channel: $CHANNEL"; exit 1 ;;
+            esac
+            case "$NAME" in
+              ''|.*|*[!A-Za-z0-9_.-]*) echo "ERROR: not a plugin name: $NAME"; exit 1 ;;
+            esac
+            mkdir -p "$RUN"
+            chmod 755 "$RUN"
+            if [ -f "$RUN/pid" ] && kill -0 "$(cat "$RUN/pid")" 2> /dev/null; then
+              echo "ERROR: a plugin update is already running"
+              exit 1
+            fi
+            # New files, with the umask above (an old file keeps its mode).
+            rm -f "$RUN/log" "$RUN/state.json"
+            RUNNER=$(cat <<'EOF'
+            umask 022
+            RUN=/run/helix-plugin-update
+            DATA=/home/lava/printer_data
+            name=$1
+            channel=$2
+            started=$(date +%s)
+            echo $$ > "$RUN/pid"
+            printf '{"name": "%s", "channel": "%s", "pid": %d, "started": %d}\n' \
+              "$name" "$channel" $$ "$started" > "$RUN/state.json"
+            rc=0
+            found=0
+            for d in "$DATA"/*/; do
+              d=${d%/}
+              n=${d##*/}
+              case "$n" in *.new|*.old) continue ;; esac
+              [ "$name" = all ] || [ "$name" = "$n" ] || continue
+              for s in snapmaker_u1/update.sh paxx/update.sh; do
+                if [ -f "$d/$s" ]; then
+                  found=1
+                  echo "=== $n ==="
+                  bash "$d/$s" "$channel" || rc=1
+                  break
+                fi
+              done
+            done
+            if [ "$found" = 0 ]; then
+              echo "ERROR: no plugin $name with an update.sh in $DATA"
+              rc=1
+            fi
+            printf '{"name": "%s", "channel": "%s", "pid": %d, "started": %d, "rc": %d, "ended": %d}\n' \
+              "$name" "$channel" $$ "$started" "$rc" "$(date +%s)" > "$RUN/state.json"
+            rm -f "$RUN/pid"
+            EOF
+            )
+            setsid bash -c "$RUNNER" helix-plugin-update "$NAME" "$CHANNEL" \
+              > "$RUN/log" 2>&1 < /dev/null &
+            echo "Updating $NAME ($CHANNEL) in the background. Output: $RUN/log"

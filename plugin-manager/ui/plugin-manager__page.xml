@@ -1,15 +1,65 @@
 <?xml version="1.0"?>
 <component>
   <!-- The plugin list (full-screen overlay). A row tap asks, then runs
-       ENABLE_PLUGIN or DISABLE_PLUGIN; Zmod restarts Klipper after it; FLSUN_Updater installs or removes it in the background. -->
+       ENABLE_PLUGIN or DISABLE_PLUGIN; Zmod restarts Klipper after it; FLSUN_Updater installs or removes it in the background.
+       Snapmaker U1: two tabs, Settings (Firmware Config) and Updates
+       (plugins with an update.sh). The tab bar shows only there
+       (plugin-manager__show_tabs). An object takes at most one bind_flag
+       rule, so each conditional part sits in its own wrapper. -->
   <view extends="overlay_panel" title="Printer Plugins" bg_color="#card_bg">
     <lv_obj name="plugin-manager__page_content"
             width="100%" flex_grow="1" style_pad_all="#space_md" style_pad_gap="#space_sm" flex_flow="column"
             scrollable="false">
+      <lv_obj name="plugin-manager__tabs"
+              width="100%" height="content" flex_flow="row" style_pad_all="0" style_pad_gap="#space_sm"
+              scrollable="false" style_bg_opa="0" style_border_width="0">
+        <bind_flag_if_eq subject="plugin-manager__show_tabs" flag="hidden" ref_value="0"/>
+        <lv_button name="plugin-manager__btn_tab_settings" width="content" height="content" style_pad_all="#space_xs">
+          <event_cb trigger="clicked" callback="plugin_event" user_data="plugin-manager__tab_settings"/>
+          <lv_obj name="plugin-manager__tab_settings_box" width="content" height="content" flex_flow="column"
+                  style_pad_all="0" style_pad_gap="#space_xxs" scrollable="false" clickable="false"
+                  style_bg_opa="0" style_border_width="0">
+            <text_small name="plugin-manager__tab_settings_label" text="Settings"/>
+            <lv_obj name="plugin-manager__tab_settings_bar" width="100%" height="3" clickable="false"
+                    style_bg_color="#primary" style_bg_opa="255" style_border_width="0" style_radius="0">
+              <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="0"/>
+            </lv_obj>
+          </lv_obj>
+        </lv_button>
+        <lv_button name="plugin-manager__btn_tab_updates" width="content" height="content" style_pad_all="#space_xs">
+          <event_cb trigger="clicked" callback="plugin_event" user_data="plugin-manager__tab_updates"/>
+          <lv_obj name="plugin-manager__tab_updates_box" width="content" height="content" flex_flow="column"
+                  style_pad_all="0" style_pad_gap="#space_xxs" scrollable="false" clickable="false"
+                  style_bg_opa="0" style_border_width="0">
+            <text_small name="plugin-manager__tab_updates_label" bind_text="plugin-manager__updates_tab_label"/>
+            <lv_obj name="plugin-manager__tab_updates_bar" width="100%" height="3" clickable="false"
+                    style_bg_color="#primary" style_bg_opa="255" style_border_width="0" style_radius="0">
+              <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="1"/>
+            </lv_obj>
+          </lv_obj>
+        </lv_button>
+      </lv_obj>
       <lv_obj name="plugin-manager__head"
               width="100%" height="content" flex_flow="row" style_pad_all="0" style_pad_gap="#space_sm"
               style_flex_cross_place="center" scrollable="false" style_bg_opa="0" style_border_width="0">
-        <text_small name="plugin-manager__status" bind_text="plugin-manager__status" flex_grow="1"/>
+        <lv_obj name="plugin-manager__status_box" flex_grow="1" height="content" style_pad_all="0"
+                scrollable="false" style_bg_opa="0" style_border_width="0">
+          <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="0"/>
+          <text_small name="plugin-manager__status" bind_text="plugin-manager__status" width="100%"/>
+        </lv_obj>
+        <lv_obj name="plugin-manager__upd_status_box" flex_grow="1" height="content" style_pad_all="0"
+                scrollable="false" style_bg_opa="0" style_border_width="0">
+          <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="1"/>
+          <text_small name="plugin-manager__upd_status" bind_text="plugin-manager__upd_status" width="100%"/>
+        </lv_obj>
+        <lv_obj name="plugin-manager__update_all_box" width="content" height="content" style_pad_all="0"
+                scrollable="false" style_bg_opa="0" style_border_width="0">
+          <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="1"/>
+          <lv_button name="plugin-manager__btn_update_all" height="content" style_pad_all="#space_xs">
+            <event_cb trigger="clicked" callback="plugin_event" user_data="plugin-manager__update_all"/>
+            <lv_label text="Update all" style_text_font="#font_small" style_text_color="#text"/>
+          </lv_button>
+        </lv_obj>
         <lv_button name="plugin-manager__btn_refresh" height="content" style_pad_all="#space_xs">
           <event_cb trigger="clicked" callback="plugin_event" user_data="plugin-manager__refresh"/>
           <lv_label text="Refresh" style_text_font="#font_small" style_text_color="#text"/>
@@ -17,9 +67,24 @@
       </lv_obj>
       <ui_card name="plugin-manager__list_card"
                width="100%" flex_grow="1" style_pad_all="#space_xs">
+        <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="0"/>
         <plugin_table name="plugin-manager__list"/>
       </ui_card>
-      <text_xs name="plugin-manager__hint" bind_text="plugin-manager__hint"/>
+      <ui_card name="plugin-manager__updates_card"
+               width="100%" flex_grow="1" style_pad_all="#space_xs">
+        <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="1"/>
+        <plugin_table name="plugin-manager__updates"/>
+      </ui_card>
+      <lv_obj name="plugin-manager__hint_box" width="100%" height="content" style_pad_all="0"
+              scrollable="false" style_bg_opa="0" style_border_width="0">
+        <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="0"/>
+        <text_xs name="plugin-manager__hint" bind_text="plugin-manager__hint" width="100%"/>
+      </lv_obj>
+      <lv_obj name="plugin-manager__upd_hint_box" width="100%" height="content" style_pad_all="0"
+              scrollable="false" style_bg_opa="0" style_border_width="0">
+        <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="1"/>
+        <text_xs name="plugin-manager__upd_hint" bind_text="plugin-manager__upd_hint" width="100%"/>
+      </lv_obj>
     </lv_obj>
   </view>
 </component>

@@ -36,6 +36,12 @@ if [ "$PAXX" = yes ]; then
     CHANGED=no
     if [ -L "$COMPONENT" ]; then rm "$COMPONENT"; CHANGED=yes; fi
     if [ -f "$CFG" ]; then rm "$CFG"; CHANGED=yes; fi
+    ACTIONS=/usr/local/share/firmware-config/functions/30_actions_helix_plugin_updates.yaml
+    if [ -f "$ACTIONS" ]; then
+        rm "$ACTIONS"
+        printf '%s: removed the Firmware Config plugin update action\n' "$NAME"
+        /etc/init.d/S99firmware-config restart >/dev/null 2>&1 || true
+    fi
     if [ "$CHANGED" = yes ]; then
         printf '%s: removed the paxx_settings component; restarting Moonraker
 ' "$NAME"
