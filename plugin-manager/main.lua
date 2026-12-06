@@ -195,12 +195,17 @@ function zmod.load()
     end
     local enabled = parse_enabled(cfg)
     local found = {}
-    for name, s in pairs(sections) do
-        if s.type == "git_repo" and s.path and s.path:find("/mod_data/plugins/", 1, true) then
+    for entry, s in pairs(sections) do
+        local name = s.type == "git_repo" and s.path
+            and s.path:match("/mod_data/plugins/([^/%s]+)/?$")
+        if name then
+            -- The plugin is its folder (plugins.cfg include, ENABLE_PLUGIN NAME=);
+            -- the update entry may have another name (ff_nfc -> lanetag-klipper).
             local owner = owner_of(s.origin)
             local repo = s.origin and s.origin:match("github%.com[/:]([^/]+/[^/%s]-)%.git$")
                 or s.origin and s.origin:match("github%.com[/:]([^/]+/[^/%s]+)$")
-            found[name] = {name = name, title = name, repo = repo, enabled = enabled[name] == true,
+            found[name] = {name = name, title = entry, entry = entry, repo = repo,
+                           enabled = enabled[name] == true,
                            installed = enabled[name] == true, zmod_own = owner == "ghzserg",
                            info = owner == "ghzserg" and "Zmod" or owner}
         end
@@ -460,10 +465,15 @@ load = function()
     -- A HelixScreen plugin is listed once, in the HelixScreen tab (this
     -- plugin excepted: it shows here as "On (this screen)").
     if backend ~= paxx then
-        local cands = {}
-        for name, p in pairs(found) do cands[#cands + 1] = {name = name, repo = p.repo} end
-        for name in pairs(screen_entries(cands)) do
-            if name ~= SELF then found[name] = nil end
+        local cands, by_entry = {}, {}
+        for name, p in pairs(found) do
+            local entry = p.entry or name
+            by_entry[entry] = name
+            cands[#cands + 1] = {name = entry, repo = p.repo}
+        end
+        for entry in pairs(screen_entries(cands)) do
+            local name = by_entry[entry]
+            if name and name ~= SELF and entry ~= SELF then found[name] = nil end
         end
     end
     loading = false
