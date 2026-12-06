@@ -2,8 +2,8 @@
 <component>
   <!-- The plugin list (full-screen overlay). A row tap asks, then runs
        ENABLE_PLUGIN or DISABLE_PLUGIN; Zmod restarts Klipper after it; FLSUN_Updater installs or removes it in the background.
-       Tabs: Plugins (Settings on the Snapmaker U1: Firmware Config),
-       Updates (U1 only: plugins with an update.sh) and Screen (updates for
+       Tabs: Software (System on the Snapmaker U1: Firmware Config),
+       Updates (U1 only: plugins with an update.sh) and HelixScreen (updates for
        HelixScreen's own plugins). The tab bar shows once a plugin manager
        is found (plugin-manager__show_tabs). An object takes at most one
        bind_flag rule, so each conditional part sits in its own wrapper. -->

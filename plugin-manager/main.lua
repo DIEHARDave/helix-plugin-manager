@@ -34,7 +34,7 @@
 --   background.
 --
 -- Kiln OS: its own screen has Settings > Printer > Plugins; the Plugins
---   tab only points there. The Screen tab works as on Zmod.
+--   tab only points there. The HelixScreen tab works as on Zmod.
 --
 -- HelixScreen itself is never listed and never switched from here: that
 -- would take the screen away. Zmod's PLUGINS menu and FLSUN_Updater's
@@ -75,13 +75,13 @@ function status:set(text)
 end
 local hint = helix.subject.string("hint", "")
 local tile_line = helix.subject.string("tile_line", "-")
--- Tabs: 0 = Plugins (Settings on the U1: Firmware Config), 1 = Updates
--- (U1 only), 2 = Screen (updates for HelixScreen's own plugins)
+-- Tabs: 0 = Software (System on the U1: Firmware Config), 1 = Updates
+-- (U1 only), 2 = HelixScreen (updates for its own plugins)
 local tab = helix.subject.int("tab", 0)
 local show_tabs = helix.subject.int("show_tabs", 0)
 local has_u1_tab = helix.subject.int("has_u1_tab", 0)
-local tab0_label = helix.subject.string("tab0_label", "Plugins")
-local screen_tab_label = helix.subject.string("screen_tab_label", "Screen")
+local tab0_label = helix.subject.string("tab0_label", "Software")
+local screen_tab_label = helix.subject.string("screen_tab_label", "HelixScreen")
 local scr_status = helix.subject.string("scr_status", "")
 local scr_hint = helix.subject.string("scr_hint",
     "HelixScreen's own plugins. Refresh asks GitHub for new versions; tap a plugin to update it. The screen loads the new version within a minute or two.")
@@ -91,7 +91,7 @@ local upd_hint = helix.subject.string("upd_hint",
     "Tap a plugin to update it. The update runs in the background and may restart Klipper or Moonraker; the screen reconnects.")
 
 local backend = nil  -- the detected backend table, or nil
-local on_kiln = false  -- Kiln OS: no backend, but the Screen tab works
+local on_kiln = false  -- Kiln OS: no backend, but the HelixScreen tab works
 local plugins = {}   -- name -> {name, title, enabled, installed, info}
 local loading = false
 local busy = nil     -- name of the plugin being switched
@@ -198,7 +198,9 @@ function zmod.load()
     for name, s in pairs(sections) do
         if s.type == "git_repo" and s.path and s.path:find("/mod_data/plugins/", 1, true) then
             local owner = owner_of(s.origin)
-            found[name] = {name = name, title = name, enabled = enabled[name] == true,
+            local repo = s.origin and s.origin:match("github%.com[/:]([^/]+/[^/%s]-)%.git$")
+                or s.origin and s.origin:match("github%.com[/:]([^/]+/[^/%s]+)$")
+            found[name] = {name = name, title = name, repo = repo, enabled = enabled[name] == true,
                            installed = enabled[name] == true, zmod_own = owner == "ghzserg",
                            info = owner == "ghzserg" and "Zmod" or owner}
         end
@@ -384,7 +386,7 @@ end
 
 local load
 local load_updates
-local screen_entries  -- U1: update entries the Screen tab lists (defined below)
+local screen_entries  -- update entries the HelixScreen tab lists (defined below)
 
 local function update_poll()
     -- FLSUN_Updater works in the background: follow it while the page is open.
@@ -414,7 +416,7 @@ load = function()
         local found
         found, why = detect()
         if found == "kiln" then
-            -- Kiln switches its plugins in its own panel; the Screen tab
+            -- Kiln switches its plugins in its own panel; the HelixScreen tab
             -- (Moonraker's update manager) works here as elsewhere.
             loading = false
             on_kiln = true
@@ -422,10 +424,10 @@ load = function()
             render()
             show_tabs:set(1)
             has_u1_tab:set(0)
-            tab0_label:set("Plugins")
+            tab0_label:set("Software")
             if tab:get() == 1 then tab:set(0) end
             status:set("Kiln OS: switch plugins in Settings > Printer > Plugins")
-            hint:set("The Screen tab updates HelixScreen's own plugins.")
+            hint:set("The HelixScreen tab updates HelixScreen's own plugins.")
             return
         end
         backend = found
@@ -441,11 +443,11 @@ load = function()
     hint:set(backend.hint)
     show_tabs:set(1)
     has_u1_tab:set(backend == paxx and 1 or 0)
-    tab0_label:set(backend == paxx and "Settings" or "Plugins")
+    tab0_label:set(backend == paxx and "System" or "Software")
     if backend ~= paxx and tab:get() == 1 then tab:set(0) end
     local found, err = backend.load()
-    loading = false
     if not found then
+        loading = false
         plugins = {}
         render()
         status:set(backend.label .. ": " .. tostring(err))
@@ -455,6 +457,16 @@ load = function()
     for name in pairs(found) do
         if protected(name) then found[name] = nil end
     end
+    -- A HelixScreen plugin is listed once, in the HelixScreen tab (this
+    -- plugin excepted: it shows here as "On (this screen)").
+    if backend ~= paxx then
+        local cands = {}
+        for name, p in pairs(found) do cands[#cands + 1] = {name = name, repo = p.repo} end
+        for name in pairs(screen_entries(cands)) do
+            if name ~= SELF then found[name] = nil end
+        end
+    end
+    loading = false
     plugins = found
     local on, total = render()
     status:set(string.format("%s: %d %s, %d on%s", backend.label, total,
@@ -664,7 +676,7 @@ load_updates = function()
             cands[#cands + 1] = {name = p.name, repo = p.repo ~= "" and p.repo or nil}
         end
     end
-    -- A screen plugin is listed once, in the Screen tab.
+    -- A HelixScreen plugin is listed once, in the HelixScreen tab.
     for name in pairs(screen_entries(cands)) do found[name] = nil end
     updates = found
     upd_job = type(res.job) == "table" and res.job or {}
@@ -691,7 +703,7 @@ load_updates = function()
     elseif j.running then
         upd_status:set("Updating " .. tostring(j.name) .. ": " .. tostring(j.last_line or ""))
     elseif total == 0 then
-        upd_status:set("No other plugins with an update.sh (screen plugins are in the Screen tab)")
+        upd_status:set("No other plugins with an update.sh (HelixScreen plugins are in the HelixScreen tab)")
     else
         upd_status:set(string.format("%d %s, %d %s%s", total, total == 1 and "plugin" or "plugins",
                                      n, n == 1 and "update" or "updates",
@@ -862,7 +874,7 @@ local function render_screen()
                            s.latest ~= "" and s.latest or "-", state}
     end
     scr_list:set_rows(rows)
-    screen_tab_label:set(n > 0 and string.format("Screen (%d)", n) or "Screen")
+    screen_tab_label:set(n > 0 and string.format("HelixScreen (%d)", n) or "HelixScreen")
     return n, #ids
 end
 
@@ -891,9 +903,14 @@ local function read_screen_plugins()
 end
 
 -- The update sources (by name) that belong to a screen plugin.
+-- The folders change rarely and reading them costs a download per plugin:
+-- kept until Refresh, a reconnect or a HelixScreen-tab load.
+local screen_cache = nil
+
 screen_entries = function(cands)
     local set = {}
-    for _, s in pairs(read_screen_plugins() or {}) do
+    if not screen_cache then screen_cache = read_screen_plugins() end
+    for _, s in pairs(screen_cache or {}) do
         local n = entry_for(s, cands)
         if n then set[n] = true end
     end
@@ -904,6 +921,7 @@ local function load_screen(do_refresh)
     if scr_loading or not (backend or on_kiln) then return end
     scr_loading = true
     local found, err = read_screen_plugins()
+    screen_cache = found
     if not found then
         scr_loading = false
         screen = {}
@@ -982,7 +1000,7 @@ local function load_screen(do_refresh)
     screen = found
     local n, total = render_screen()
     if not scr_busy then
-        scr_status:set(string.format("%d screen %s, %d %s", total, total == 1 and "plugin" or "plugins",
+        scr_status:set(string.format("%d HelixScreen %s, %d %s", total, total == 1 and "plugin" or "plugins",
                                      n, n == 1 and "update" or "updates"))
     end
 end
@@ -1084,15 +1102,17 @@ helix.ui.on("refresh", function()
             load_screen(true)
         end
     elseif backend == paxx and t == 1 then
+        screen_cache = nil
         load_updates()
     else
+        screen_cache = nil
         load()
     end
 end)
 helix.ui.on("tab_screen", function()
     if not (backend or on_kiln) then return end
     tab:set(2)
-    scr_status:set("Reading the screen plugins...")
+    scr_status:set("Reading the HelixScreen plugins...")
     load_screen(false)
 end)
 helix.ui.on("tab_settings", function()
@@ -1136,6 +1156,7 @@ helix.printer.watch("connected", function(c)
     if c then
         backend = nil   -- a new connection may be another printer
         on_kiln = false
+        screen_cache = nil
         load()
     else
         status:set("Not connected to Moonraker")

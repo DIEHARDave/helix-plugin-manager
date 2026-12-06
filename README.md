@@ -85,7 +85,7 @@ Changes are refused while a print is running or paused, and while another change
 
 ### Updates tab (U1)
 
-On the U1 the page has two tabs: **Settings** (the list above) and **Updates**. Updates lists the plugins kept in `/home/lava/printer_data/<name>/` that have an update script (`snapmaker_u1/update.sh` or `paxx/update.sh`): LaneTag for Klipper, LaneTag for HelixScreen and this plugin. Each row shows the installed version, GitHub's latest release and whether an update is waiting; the tab's title counts the waiting updates.
+On the U1 the page has three tabs: **System** (the list above), **Updates** and **HelixScreen**. Updates lists the plugins kept in `/home/lava/printer_data/<name>/` that have an update script (`snapmaker_u1/update.sh` or `paxx/update.sh`): LaneTag for Klipper, LaneTag for HelixScreen and this plugin. Each row shows the installed version, GitHub's latest release and whether an update is waiting; the tab's title counts the waiting updates.
 
 - Tap a plugin to update it, or **Update all** to update every listed plugin, one after the other.
 - The update runs in the background. It may restart Klipper or Moonraker; the screen reconnects and says when it is done.
@@ -96,17 +96,18 @@ The update scripts need root, and Moonraker runs as `lava`. So `install.sh` adds
 
 Anything on your network that can reach Firmware Config can already run its actions as root. This action only runs update scripts that are already in `/home/lava/printer_data`.
 
-### Screen tab
+### HelixScreen tab
 
-Every printer except a plain Klipper one gets a **Screen** tab: the HelixScreen plugins in `config/helixscreen/plugins/`, the version each one's `manifest.json` gives, the latest version and whether an update is waiting. **Refresh** asks GitHub again for those plugins only. Tap a plugin to update it; the screen loads the new version within a minute or two (it is told to copy the plugin files again, see helixscreen#2254).
+Every printer except a plain Klipper one gets a **HelixScreen** tab: the HelixScreen plugins in `config/helixscreen/plugins/`, the version each one's `manifest.json` gives, the latest version and whether an update is waiting. **Refresh** asks GitHub again for those plugins only. Tap a plugin to update it; the screen loads the new version within a minute or two (it is told to copy the plugin files again, see helixscreen#2254).
 
 - Zmod, FLSun T1 and Kiln OS: the update comes through Moonraker's update manager (`machine.update.upgrade`), from the `[update_manager]` entry of the plugin's git clone. A clone with local changes is shown but not updated.
-- Snapmaker U1: through the plugin's `update.sh` (see Updates tab). A plugin listed in the Screen tab is left out of the Updates tab.
+- Snapmaker U1: through the plugin's `update.sh` (see Updates tab). A plugin listed in the HelixScreen tab is left out of the Updates tab.
 - A plugin copied in by hand has no update source and says so.
+- On Zmod and the FLSun T1 the first tab is **Software**: the printer's plugins. A HelixScreen plugin's own update entry (such as `lanetag-helixscreen`) is listed only in the HelixScreen tab, not in Software. This plugin is in both, so it can be turned off in Software.
 
-#### Screen tab: third-party plugins
+#### HelixScreen tab: third-party plugins
 
-The plugin folder is a link to a git clone, and Moonraker doesn't say where a link points. So the Screen tab has to be told which update source belongs to which plugin. It checks, in this order:
+The plugin folder is a link to a git clone, and Moonraker doesn't say where a link points. So the HelixScreen tab has to be told which update source belongs to which plugin. It checks, in this order:
 
 1. **The plugin's own `manifest.json`.** Add an `updates` block (HelixScreen skips keys it doesn't know):
 

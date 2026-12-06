@@ -1,6 +1,7 @@
--- Screen plugins whose update source Printer Plugins knows, for the Screen
--- tab. A plugin can instead name its own source in its manifest.json (see
--- the README, "Screen tab: third-party plugins"); that wins over this list.
+-- HelixScreen plugins whose update source Printer Plugins knows, for the
+-- HelixScreen tab. A plugin can instead name its own source in its
+-- manifest.json (see the README, "HelixScreen tab: third-party plugins");
+-- that wins over this list.
 --
 -- One entry per plugin:
 --   id     the plugin's folder in config/helixscreen/plugins (its manifest id)
