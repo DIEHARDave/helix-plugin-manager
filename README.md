@@ -98,28 +98,33 @@ Anything on your network that can reach Firmware Config can already run its acti
 
 ### HelixScreen tab
 
-Every printer except a plain Klipper one gets a **HelixScreen** tab: the HelixScreen plugins in `config/helixscreen/plugins/`, the version each one's `manifest.json` gives, the latest version and whether an update is waiting. **Refresh** asks GitHub again for those plugins only. Tap a plugin to update it; the screen loads the new version within a minute or two (it is told to copy the plugin files again, see helixscreen#2254).
+Every printer except a plain Klipper one gets a **HelixScreen** tab: the HelixScreen plugins in `config/helixscreen/plugins/`, the version each one's `manifest.json` gives, the latest version and whether an update is waiting. It also lists the plugins in [`known_plugins.lua`](plugin-manager/known_plugins.lua) that aren't installed, with **Install**. **Refresh** asks GitHub again. Tap a plugin to update or install it; the screen loads the new version within a minute or two.
 
-- Zmod, FLSun T1 and Kiln OS: the update comes through Moonraker's update manager (`machine.update.upgrade`), from the `[update_manager]` entry of the plugin's git clone. A clone with local changes is shown but not updated.
-- Snapmaker U1: through the plugin's `update.sh` (see Updates tab). A plugin listed in the HelixScreen tab is left out of the Updates tab.
-- A plugin copied in by hand has no update source and says so.
-- On Zmod and the FLSun T1 the first tab is **Software**: the printer's plugins. A HelixScreen plugin's own update entry (such as `lanetag-helixscreen`) is listed only in the HelixScreen tab, not in Software. This plugin is in both, so it can be turned off in Software.
+Each plugin's update comes from one of three places:
+
+- **GitHub releases** (any printer): for a plugin with no update entry, whose GitHub repository is known (below). The tab reads the latest release's file list, downloads the plugin's folder from it and writes the files into `config/helixscreen/plugins/<id>` through Moonraker. Nothing is written until every file has downloaded, `manifest.json` is written last, and files the new version no longer has are removed. No git, no update manager and no root. Needs the `http` permission. A plugin folder over 1 MB is refused.
+- **Moonraker's update manager** (Zmod, FLSun T1, Kiln OS): for a plugin installed as a git clone with an `[update_manager]` entry (`machine.update.upgrade`). A clone with local changes is shown but not updated.
+- **`update.sh`** (Snapmaker U1): for a plugin installed by its update script (see Updates tab). A plugin listed in the HelixScreen tab is left out of the Updates tab.
+
+An update entry wins over GitHub releases: a plugin installed as a git clone keeps updating that way. Moonraker can't write into an update manager's clone, so to switch such a plugin to GitHub releases, remove the clone and its link first (on Zmod: `DISABLE_PLUGIN`), then install it from this tab. A catalog plugin whose clone is there but switched off shows **Off**: turn it on in Software.
+
+A plugin copied in by hand whose manifest names no repository has no update source and says so.
+
+On Zmod and the FLSun T1 the first tab is **Software**: the printer's plugins. A HelixScreen plugin's own update entry (such as `lanetag-helixscreen`) is listed only in the HelixScreen tab, not in Software. This plugin is in both, so it can be turned off in Software.
 
 #### HelixScreen tab: third-party plugins
 
-The plugin folder is a link to a git clone, and Moonraker doesn't say where a link points. So the HelixScreen tab has to be told which update source belongs to which plugin. It checks, in this order:
+The simplest way: publish GitHub releases, and add an `updates` block to the plugin's `manifest.json` (HelixScreen skips keys it doesn't know):
 
-1. **The plugin's own `manifest.json`.** Add an `updates` block (HelixScreen skips keys it doesn't know):
+```json
+"updates": {"repo": "me/my-helix-plugin", "path": "my-plugin"}
+```
 
-   ```json
-   "updates": {"entry": "my-helix-plugin", "repo": "me/my-helix-plugin"}
-   ```
+`repo` is the GitHub repository. `path` is the plugin's folder in it, the one holding `manifest.json` (default: the plugin id; `""` for the repository's top level). The release tag should match the manifest's `version` (`v1.2.0` and `1.2.0` both match). Copy the plugin folder onto a printer once, and from then on the HelixScreen tab updates it.
 
-   `entry` is the name of the Moonraker `[update_manager <entry>]` section your install adds (on the Snapmaker U1: the folder in `/home/lava/printer_data` that holds `snapmaker_u1/update.sh` or `paxx/update.sh`). `repo` is the GitHub repository, used when the entry name differs on some printer.
-2. **[`plugin-manager/known_plugins.lua`](plugin-manager/known_plugins.lua).** For a plugin whose manifest you don't control: open a pull request that adds a line with its `id`, `entry` and `repo`.
-3. **The name.** An update entry named like the plugin folder (`<id>`, `<id>-helixscreen`, `helixscreen-<id>`, `helix-<id>`, `<id>-helix`) matches without either of the above.
+To be listed for installing, open a pull request that adds a line to [`plugin-manager/known_plugins.lua`](plugin-manager/known_plugins.lua) with its `id`, `repo`, `path` and `title`.
 
-For updates to work at all, install the plugin as a git clone with an `[update_manager]` entry and link `config/helixscreen/plugins/<id>` to the clone's plugin folder (as this plugin's `install.sh` does). On the U1, ship an `update.sh` in `snapmaker_u1/` or `paxx/` that sets `REPO=<owner>/<repo>` on a line of its own; `paxx/update.sh` here is a template.
+A plugin installed as a git clone with an update entry is matched to its entry in this order: the manifest's `updates.entry` (or `updates.repo`), then `known_plugins.lua` (`entry`, `repo`), then the name (`<id>`, `<id>-helixscreen`, `helixscreen-<id>`, `helix-<id>`, `<id>-helix`). On the U1, `entry` is the folder in `/home/lava/printer_data` that holds `snapmaker_u1/update.sh` or `paxx/update.sh`; that script sets `REPO=<owner>/<repo>` on a line of its own (`paxx/update.sh` here is a template).
 
 ### Install on the U1
 
@@ -147,7 +152,8 @@ It does nothing when the latest release is already installed (`FORCE=1` installs
 ## Permissions
 
 - `gcode`: Zmod's `ENABLE_PLUGIN` and `DISABLE_PLUGIN`.
-- `moonraker_write`: reading Zmod's config files through Moonraker's file API (the plugin never writes them), FLSUN_Updater's `server.flsun_plugins.set` and the U1's `server.paxx_settings.set`.
+- `moonraker_write`: reading Zmod's config files through Moonraker's file API (the plugin never writes them), writing HelixScreen plugins into `config/helixscreen/plugins/`, Moonraker's update manager, FLSUN_Updater's `server.flsun_plugins.set` and the U1's `server.paxx_settings.set`.
+- `http`: GitHub (`api.github.com` and `raw.githubusercontent.com`), for the latest releases and the files of HelixScreen plugins. Nothing else. An update that adds this permission waits for you to allow it in Settings > Plugins.
 
 ## License
 

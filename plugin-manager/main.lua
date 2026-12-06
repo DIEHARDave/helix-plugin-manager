@@ -797,7 +797,8 @@ end
 --      "repo": "<owner>/<repo>"} (HelixScreen skips keys it doesn't know);
 --   2. known_plugins.lua (others add their plugin there by pull request);
 --   3. the name: the same as the folder, or with "helix"/"helixscreen" added.
--- A folder with neither (a copy uploaded by hand) shows its manifest
+-- A folder with no update entry updates from GitHub releases when its
+-- repository is known (next section); with neither, it shows its manifest
 -- version and "No update source".
 
 local SCREEN_DIR = "helixscreen/plugins"
@@ -870,22 +871,243 @@ local function short(v)
     return (v:gsub("%-0$", ""))
 end
 
+-- ---------- screen plugins: GitHub releases ----------
+--
+-- A plugin with no update entry (copied in by hand, Kiln, or listed in
+-- known_plugins.lua but not installed) whose GitHub repository is known
+-- (manifest "updates": {"repo": ..., "path": ...} or known_plugins.lua)
+-- comes straight from that repository's latest release: the release's
+-- file list (git tree), each file of the plugin's folder from
+-- raw.githubusercontent.com, written into config/helixscreen/plugins/<id>
+-- through Moonraker's file upload. No git, no update manager, no root.
+-- Needs the http permission. GitHub allows 60 requests an hour per
+-- address without a login, so the latest release is kept until Refresh.
+
+local GH_API = "https://api.github.com/repos/"
+local GH_RAW = "https://raw.githubusercontent.com/"
+local GH_MAX_BYTES = 1024 * 1024  -- a plugin folder bigger than this is refused
+local gh_latest = {}  -- repo -> {tag =, err =}, until Refresh
+
+local function gh_get(url, accept)
+    if not (helix.http and helix.http.get) then
+        return nil, "this HelixScreen has no helix.http"
+    end
+    local r, err = helix.http.get(url, {timeout_ms = 30000,
+        headers = {Accept = accept or "application/vnd.github+json"}})
+    if not r then return nil, tostring(err) end
+    if r.status == 403 or r.status == 429 then
+        return nil, "GitHub's rate limit (60 an hour); try again later"
+    end
+    if r.status == 404 then return nil, "not found on GitHub" end
+    if r.status ~= 200 then return nil, "GitHub answered HTTP " .. tostring(r.status) end
+    return r.body
+end
+
+-- What a failed GitHub request shows in the state column.
+local function gh_err_state(err)
+    err = tostring(err):lower()
+    if err:find("permission", 1, true) then return "Allow http" end
+    if err:find("rate limit", 1, true) then return "Rate limit" end
+    if err:find("not found", 1, true) then return "No release" end
+    return "Offline?"
+end
+
+local function gh_err_text(err)
+    if gh_err_state(err) == "Allow http" then
+        return "allow Printer Plugins' http permission in Settings > Plugins to reach GitHub"
+    end
+    return tostring(err)
+end
+
+-- {repo =, path =} for a screen plugin, or nil.
+local function gh_source(s)
+    local u = s.updates
+    if type(u) == "table" and type(u.repo) == "string" and u.repo:find("^[%w%-%._]+/[%w%-%._]+$") then
+        return {repo = u.repo, path = type(u.path) == "string" and u.path or s.id}
+    end
+    for _, k in ipairs(KNOWN) do
+        if k.id == s.id and k.repo then return {repo = k.repo, path = k.path or k.id} end
+    end
+    return nil
+end
+
+-- A failure is kept too, so a rate limit isn't asked again on every load.
+local function gh_latest_tag(repo)
+    local c = gh_latest[repo]
+    if c then return c.tag, c.err end
+    local body, err = gh_get(GH_API .. repo .. "/releases/latest")
+    local tag
+    if body then
+        local j = helix.json.decode(body)
+        tag = type(j) == "table" and type(j.tag_name) == "string" and j.tag_name ~= "" and j.tag_name or nil
+        if not tag then err = "no release on GitHub" end
+    end
+    gh_latest[repo] = {tag = tag, err = err}
+    return tag, err
+end
+
+-- "v0.3.0" vs "0.2.1": -1, 0 or 1, on the numbers only.
+local function vcmp(a, b)
+    local function nums(v)
+        local t = {}
+        local head = (tostring(v):gsub("^v", "")):match("^[%d%.]*") or ""
+        for n in head:gmatch("%d+") do t[#t + 1] = tonumber(n) end
+        return t
+    end
+    local x, y = nums(a), nums(b)
+    for i = 1, math.max(#x, #y) do
+        local p, q = x[i] or 0, y[i] or 0
+        if p ~= q then return p < q and -1 or 1 end
+    end
+    return 0
+end
+
+local function url_path(p)
+    return (p:gsub("[^%w%-%._~/]", function(c) return string.format("%%%02X", c:byte()) end))
+end
+
+-- Every file under config/<dir>, as paths relative to it.
+local function list_files(dir, rel, out)
+    local res = rpc("server.files.get_directory", {path = "config/" .. dir, extended = false})
+    if not res then return out end
+    for _, f in ipairs(res.files or {}) do out[#out + 1] = rel .. f.filename end
+    for _, d in ipairs(res.dirs or {}) do
+        list_files(dir .. "/" .. d.dirname, rel .. d.dirname .. "/", out)
+    end
+    return out
+end
+
+-- Writes release `tag` of src.repo's src.path folder into the plugin folder
+-- `id`. Every file is downloaded before the first one is written, and
+-- manifest.json is written last, so a failed download changes nothing.
+local function gh_install(id, src, tag, progress)
+    progress("Reading " .. src.repo .. " " .. tag .. "...")
+    local body, err = gh_get(GH_API .. src.repo .. "/git/trees/" .. url_path(tag) .. "?recursive=1")
+    if not body then return nil, err end
+    local j = helix.json.decode(body)
+    body = nil
+    if type(j) ~= "table" or type(j.tree) ~= "table" then return nil, "GitHub sent no file list" end
+    if j.truncated then return nil, "the repository is too big to list" end
+    local prefix = (src.path == "" or src.path == ".") and "" or (src.path:gsub("/$", "") .. "/")
+    local files, total, manifest = {}, 0, nil
+    for _, e in ipairs(j.tree) do
+        if e.type == "blob" and type(e.path) == "string" and e.path:sub(1, #prefix) == prefix then
+            local rel = e.path:sub(#prefix + 1)
+            if rel:find("%.%.") or rel:sub(1, 1) == "/" or rel:find("^%.") or rel:find("/%.") then
+                -- skip hidden files and anything that climbs out
+            else
+                files[#files + 1] = {path = e.path, rel = rel, size = tonumber(e.size) or 0}
+                total = total + (tonumber(e.size) or 0)
+                if rel == "manifest.json" then manifest = #files end
+            end
+        end
+    end
+    j = nil
+    if not manifest then return nil, src.path .. "/manifest.json is not in " .. tag end
+    if total > GH_MAX_BYTES then
+        return nil, string.format("%d KB is too big to install from the screen", math.floor(total / 1024))
+    end
+    for i, f in ipairs(files) do
+        progress(string.format("Downloading %s (%d/%d)...", f.rel, i, #files))
+        local data, derr = gh_get(GH_RAW .. src.repo .. "/" .. url_path(tag) .. "/" .. url_path(f.path), "*/*")
+        if not data then return nil, f.rel .. ": " .. tostring(derr) end
+        if #data ~= f.size then
+            return nil, string.format("%s: got %d of %d bytes", f.rel, #data, f.size)
+        end
+        f.data = data
+    end
+    local dir = SCREEN_DIR .. "/" .. id
+    local before = list_files(dir, "", {})
+    local function put(f)
+        progress("Writing " .. f.rel .. "...")
+        local ok, uerr = helix.moonraker.upload("config", dir .. "/" .. f.rel, f.data)
+        f.data = nil
+        if not ok then return nil, "writing " .. f.rel .. ": " .. tostring(uerr) end
+        return true
+    end
+    for i, f in ipairs(files) do
+        if i ~= manifest then
+            local ok, perr = put(f)
+            if not ok then return nil, perr end
+        end
+    end
+    local ok, perr = put(files[manifest])
+    if not ok then return nil, perr end
+    -- Files the new version no longer has.
+    local keep = {}
+    for _, f in ipairs(files) do keep[f.rel] = true end
+    for _, rel in ipairs(before) do
+        if not keep[rel] then
+            rpc("server.files.delete_file", {path = "config/" .. dir .. "/" .. rel})
+        end
+    end
+    return true
+end
+
+-- Adds GitHub sources (and the catalog's plugins that aren't installed) to
+-- `found`. cands: the update entries, so a catalog plugin whose clone is
+-- there but switched off says so instead of offering a second copy.
+local function gh_fill(found, cands)
+    for _, k in ipairs(KNOWN) do
+        if k.repo and not found[k.id] then
+            local s = {id = k.id, title = k.title or k.id, version = "", installed = "",
+                       latest = "", state = "Install", can = false, missing = true}
+            local n = entry_for(s, cands)
+            if n then
+                s.state = "Off"
+                s.off_entry = n
+            end
+            found[k.id] = s
+        end
+    end
+    for _, s in pairs(found) do
+        if not s.entry and not s.off_entry then
+            local src = gh_source(s)
+            if src then
+                s.gh = src
+                scr_status:set("Checking " .. src.repo .. "...")
+                local tag, err = gh_latest_tag(src.repo)
+                if not tag then
+                    s.gh_err = err
+                    s.state = gh_err_state(err)
+                else
+                    s.latest = tag
+                    s.can = true
+                    if s.missing then
+                        s.state = "Install"
+                    elseif s.installed == "" or vcmp(s.installed, tag) < 0 then
+                        s.state = "Update"
+                    else
+                        s.state = "Up to date"
+                    end
+                end
+            elseif s.missing then
+                found[s.id] = nil
+            end
+        end
+    end
+end
+
 local function render_screen()
     local ids = {}
     for id in pairs(screen) do ids[#ids + 1] = id end
     table.sort(ids, function(a, b) return screen[a].title:lower() < screen[b].title:lower() end)
-    local rows, n = {}, 0
+    local rows, n, installed = {}, 0, 0
     for _, id in ipairs(ids) do
         local s = screen[id]
         local state = s.state
-        if scr_busy and scr_busy == s.entry then state = "Updating..." end
+        if scr_busy and scr_busy == (s.entry or s.id) then
+            state = s.missing and "Installing..." or "Updating..."
+        end
         if state == "Update" then n = n + 1 end
-        rows[#rows + 1] = {key = id, s.title, s.installed ~= "" and s.installed or "?",
+        if not s.missing then installed = installed + 1 end
+        rows[#rows + 1] = {key = id, s.title,
+                           s.installed ~= "" and s.installed or (s.missing and "-" or "?"),
                            s.latest ~= "" and s.latest or "-", state}
     end
     scr_list:set_rows(rows)
     screen_tab_label:set(n > 0 and string.format("HelixScreen (%d)", n) or "HelixScreen")
-    return n, #ids
+    return n, installed, #ids - installed
 end
 
 -- The folders in config/helixscreen/plugins and their manifests.
@@ -921,7 +1143,7 @@ screen_entries = function(cands)
     local set = {}
     if not screen_cache then screen_cache = read_screen_plugins() end
     for _, s in pairs(screen_cache or {}) do
-        local n = entry_for(s, cands)
+        local n = not s.missing and entry_for(s, cands)
         if n then set[n] = true end
     end
     return set
@@ -930,6 +1152,7 @@ end
 local function load_screen(do_refresh)
     if scr_loading or not (backend or on_kiln) then return end
     scr_loading = true
+    if do_refresh then gh_latest = {} end
     local found, err = read_screen_plugins()
     screen_cache = found
     if not found then
@@ -939,9 +1162,10 @@ local function load_screen(do_refresh)
         scr_status:set("Can't read " .. SCREEN_DIR .. ": " .. tostring(err))
         return
     end
+    local cands = {}
     if backend == paxx then
         local res = rpc("server.paxx_settings.updates")
-        local cands, by = {}, {}
+        local by = {}
         for _, p in ipairs(res and res.plugins or {}) do
             if type(p.name) == "string" then
                 cands[#cands + 1] = {name = p.name, repo = p.repo ~= "" and p.repo or nil}
@@ -986,7 +1210,7 @@ local function load_screen(do_refresh)
             return
         end
         local info = st.version_info or {}
-        local cands = moonraker_cands(info)
+        cands = moonraker_cands(info)
         for _, s in pairs(found) do
             local name = entry_for(s, cands)
             local v = name and info[name]
@@ -1006,12 +1230,19 @@ local function load_screen(do_refresh)
         end
         if st.busy then scr_status:set("The update manager is busy") end
     end
+    -- The rows: the folders plus the catalog's plugins not installed. The
+    -- cache keeps only the folders (what the Software tab leaves out).
+    local rows = {}
+    for id, s in pairs(found) do rows[id] = s end
+    gh_fill(rows, cands)
     scr_loading = false
-    screen = found
-    local n, total = render_screen()
+    screen = rows
+    local n, total, more = render_screen()
     if not scr_busy then
-        scr_status:set(string.format("%d HelixScreen %s, %d %s", total, total == 1 and "plugin" or "plugins",
-                                     n, n == 1 and "update" or "updates"))
+        local line = string.format("%d HelixScreen %s, %d %s", total, total == 1 and "plugin" or "plugins",
+                                   n, n == 1 and "update" or "updates")
+        if more > 0 then line = line .. string.format(", %d to install", more) end
+        scr_status:set(line)
     end
 end
 
@@ -1052,11 +1283,69 @@ local function screen_update(id)
     load_screen(false)
 end
 
+local function gh_update(id)
+    local s = screen[id]
+    if not s or not s.gh then return end
+    local verb = s.missing and "installed" or "updated"
+    scr_busy = id
+    render_screen()
+    local ok, err = gh_install(id, s.gh, s.latest, function(text) scr_status:set(s.title .. ": " .. text) end)
+    scr_busy = nil
+    if not ok then
+        helix.ui.toast(s.title .. ": " .. tostring(err), "error")
+    else
+        resync_screen()
+        if s.missing then
+            helix.ui.toast(s.title .. " installed; turn it on in Settings > Plugins", "success")
+        else
+            helix.ui.toast(s.title .. " " .. verb .. "; the screen loads it within a minute or two", "success")
+        end
+    end
+    screen_cache = nil
+    load_screen(false)
+end
+
+local function ask_gh(id)
+    local s = screen[id]
+    if s.state ~= "Update" and s.state ~= "Install" then
+        if s.gh_err then
+            helix.ui.toast(s.title .. ": " .. gh_err_text(s.gh_err), "warning")
+        else
+            helix.ui.toast(s.title .. " is up to date. Refresh asks GitHub again.", "info")
+        end
+        return
+    end
+    local why = screen_refuse_reason()
+    if why then
+        helix.ui.toast(why, "warning")
+        return
+    end
+    local verb = s.missing and "Install" or "Update"
+    local what = s.missing and (s.title .. " " .. s.latest)
+        or (s.latest .. " (installed: " .. s.installed .. ")")
+    helix.ui.confirm(verb .. " " .. s.title .. "?",
+        "Downloads " .. what .. " from github.com/" .. s.gh.repo .. " into config/" .. SCREEN_DIR .. "/" .. id .. ". "
+        .. (s.missing and "Then turn it on in Settings > Plugins."
+            or "The screen then loads the new version; a plugin that asks for a new permission waits for you in Settings > Plugins."), {
+        severity = "info",
+        confirm_text = verb,
+        on_confirm = function() gh_update(id) end,
+    })
+end
+
 function ask_screen_update(id)
     local s = screen[id]
     if not s then return end
+    if s.off_entry then
+        helix.ui.toast(s.title .. " is installed (" .. s.off_entry .. ") but off: turn it on in the Software tab", "info")
+        return
+    end
+    if s.gh and not s.entry then
+        ask_gh(id)
+        return
+    end
     if not s.entry then
-        helix.ui.toast(s.title .. ": no update source (copied by hand). Install it from git to get updates here.", "info")
+        helix.ui.toast(s.title .. ": no update source (copied by hand, and its manifest names no GitHub repository)", "info")
         return
     end
     if s.state == "Local changes" or s.state == "Invalid" then
