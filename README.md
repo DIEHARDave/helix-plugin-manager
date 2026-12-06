@@ -106,6 +106,12 @@ Each plugin's update comes from one of three places:
 - **Moonraker's update manager** (Zmod, FLSun T1, Kiln OS): for a plugin installed as a git clone with an `[update_manager]` entry (`machine.update.upgrade`). A clone with local changes is shown but not updated.
 - **`update.sh`** (Snapmaker U1): for a plugin installed by its update script (see Updates tab). A plugin listed in the HelixScreen tab is left out of the Updates tab.
 
+**Checks on a schedule.** While the screen runs, the HelixScreen plugins are checked a few minutes after it starts and then on the schedule set in Printer Plugins' settings (**Check HelixScreen plugins for updates**: every 6, 12 or 24 hours, or never; default 12 hours). A new version shows on the home tile ("1 update"), in the tab's title and as one message per version; the versions already announced are kept in Moonraker's database (namespace `helix_plugin_manager`), so a restart doesn't repeat them. The screen gives plugins no clock, so each restart checks again (one GitHub request per plugin).
+
+**Installs by itself, if you want.** With **Install HelixScreen plugin updates by themselves** on (off by default), plugins that come from GitHub releases are updated after the check. Plugins updated through Moonraker's update manager or `update.sh` are only announced.
+
+**Never during a print.** A check that falls while a print is running or paused is skipped and runs a minute after the print ends. Each install checks the print state again first, and the Update button is refused during a print too.
+
 An update entry wins over GitHub releases: a plugin installed as a git clone keeps updating that way. Moonraker can't write into an update manager's clone, so to switch such a plugin to GitHub releases, remove the clone and its link first (on Zmod: `DISABLE_PLUGIN`), then install it from this tab. A catalog plugin whose clone is there but switched off shows **Off**: turn it on in Software.
 
 A plugin copied in by hand whose manifest names no repository has no update source and says so.

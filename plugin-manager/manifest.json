@@ -25,6 +25,8 @@
     }
   ],
   "settings": [
+    {"key": "update_check", "type": "enum", "label": "Check HelixScreen plugins for updates", "options": ["Every 6 hours", "Every 12 hours", "Every 24 hours", "Never"], "default": "Every 12 hours"},
+    {"key": "auto_install", "type": "bool", "label": "Install HelixScreen plugin updates by themselves (never during a print)", "default": false},
     {"key": "open_now", "type": "action", "label": "Open the plugin list", "callback": "plugin-manager__open"}
   ],
   "menu_items": [

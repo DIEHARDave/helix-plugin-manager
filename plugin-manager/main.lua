@@ -75,6 +75,19 @@ function status:set(text)
 end
 local hint = helix.subject.string("hint", "")
 local tile_line = helix.subject.string("tile_line", "-")
+-- The home tile: waiting HelixScreen plugin updates first, else how many
+-- plugins are on.
+local tile_counts = {on = 0, total = 0, updates = 0}
+local function set_tile()
+    local c = tile_counts
+    if c.updates > 0 then
+        tile_line:set(c.updates == 1 and "1 update" or string.format("%d updates", c.updates))
+    elseif c.total > 0 then
+        tile_line:set(string.format("%d of %d on", c.on, c.total))
+    else
+        tile_line:set("-")
+    end
+end
 -- Tabs: 0 = Software (System on the U1: Firmware Config), 1 = Updates
 -- (U1 only), 2 = HelixScreen (updates for its own plugins)
 local tab = helix.subject.int("tab", 0)
@@ -412,7 +425,8 @@ local function render()
         total = total + 1
         if p.enabled then on = on + 1 end
     end
-    tile_line:set(total > 0 and string.format("%d of %d on", on, total) or "-")
+    tile_counts.on, tile_counts.total = on, total
+    set_tile()
     return on, total
 end
 
@@ -1138,6 +1152,8 @@ local function render_screen()
     end
     scr_list:set_rows(rows)
     screen_tab_label:set(n > 0 and string.format("HelixScreen (%d)", n) or "HelixScreen")
+    tile_counts.updates = n
+    set_tile()
     return n, installed, #ids - installed
 end
 
@@ -1317,6 +1333,11 @@ end
 local function gh_update(id)
     local s = screen[id]
     if not s or not s.gh then return end
+    local why = screen_refuse_reason()
+    if why then
+        helix.ui.toast(s.title .. ": " .. why, "warning")
+        return
+    end
     local verb = s.missing and "installed" or "updated"
     scr_busy = id
     render_screen()
@@ -1405,6 +1426,113 @@ function ask_screen_update(id)
         on_confirm = function() screen_update(id) end,
     })
 end
+
+-- ---------- scheduled update checks ----------
+--
+-- While the screen runs, the HelixScreen plugins are checked a few minutes
+-- after start and then every 6, 12 or 24 hours (setting "update_check").
+-- A new version shows on the home tile and the tab, and as one toast per
+-- version (the versions already told about are kept in Moonraker's
+-- database). With "auto_install" on, plugins that come from GitHub
+-- releases are updated by themselves. Never during a print: a check that
+-- falls in one waits until a minute after it ends, and every install
+-- checks again first. The screen has no wall clock for plugins, so a
+-- restart checks again (a couple of GitHub requests).
+
+local CHECK_HOURS = {["Every 6 hours"] = 6, ["Every 12 hours"] = 12, ["Every 24 hours"] = 24}
+local check_timer = nil
+local after_print = false  -- a check was skipped for a print
+local notified = nil       -- id -> latest version already told about
+
+local function printing()
+    local ps = helix.printer.get("print_state")
+    return ps == "printing" or ps == "paused"
+end
+
+local function checks_on()
+    return CHECK_HOURS[helix.settings.get("update_check")] ~= nil
+end
+
+local function auto_check()
+    if helix.printer.get("connected") == false then return end
+    if printing() then
+        after_print = true
+        return
+    end
+    if not (backend or on_kiln) then load() end
+    if not (backend or on_kiln) or scr_busy or scr_loading then return end
+    gh_latest = {}
+    load_screen(false)
+    if notified == nil then
+        local res = rpc("server.database.get_item", {namespace = DB_NS, key = "notified"})
+        notified = (type(res) == "table" and type(res.value) == "table") and res.value or {}
+    end
+    local new, ids = {}, {}
+    for id, s in pairs(screen) do
+        if s.state == "Update" and s.latest ~= "" then
+            ids[#ids + 1] = id
+            if notified[id] ~= s.latest then
+                new[#new + 1] = s
+                notified[id] = s.latest
+            end
+        end
+    end
+    if #new > 0 then
+        rpc("server.database.post_item", {namespace = DB_NS, key = "notified", value = notified})
+    end
+    if helix.settings.get("auto_install") then
+        -- This plugin last: updating it reloads it.
+        table.sort(ids, function(a, b)
+            if (a == "plugin-manager") ~= (b == "plugin-manager") then return b == "plugin-manager" end
+            return a < b
+        end)
+        local left = {}
+        for _, id in ipairs(ids) do
+            local s = screen[id]
+            if s and s.gh and not s.entry and s.state == "Update" then
+                if printing() then
+                    after_print = true
+                    return
+                end
+                gh_update(id)
+            elseif s then
+                left[#left + 1] = s
+            end
+        end
+        new = {}
+        for _, s in ipairs(left) do
+            if notified[s.id] == s.latest then new[#new + 1] = s end
+        end
+    end
+    if #new == 1 then
+        helix.ui.toast(new[1].title .. " " .. new[1].latest .. " is available: Printer Plugins > HelixScreen", "info")
+    elseif #new > 1 then
+        helix.ui.toast(#new .. " HelixScreen plugin updates: Printer Plugins > HelixScreen", "info")
+    end
+end
+
+local function schedule()
+    if check_timer then
+        check_timer:cancel()
+        check_timer = nil
+    end
+    local h = CHECK_HOURS[helix.settings.get("update_check")]
+    if h then check_timer = helix.timer.every(h * 3600 * 1000, auto_check) end
+end
+
+helix.settings.on_change("update_check", function() schedule() end)
+schedule()
+helix.timer.after(3 * 60 * 1000, function()
+    if checks_on() then auto_check() end
+end)
+helix.printer.watch("print_state", function(ps)
+    if after_print and ps ~= "printing" and ps ~= "paused" then
+        after_print = false
+        helix.timer.after(60 * 1000, function()
+            if checks_on() then auto_check() end
+        end)
+    end
+end)
 
 -- ---------- entry points ----------
 
