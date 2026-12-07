@@ -1861,6 +1861,8 @@ local function comm_install(id, also)
     end
     screen_cache = nil
     load_comm(false)
+    -- The HelixScreen tab's rows and its update count changed too.
+    load_screen(false)
 end
 
 -- ----- removing (only what this screen installed) -----
@@ -1959,6 +1961,8 @@ local function comm_remove(id)
     end
     screen_cache = nil
     load_comm(false)
+    -- The HelixScreen tab's rows and its update count changed too.
+    load_screen(false)
 end
 
 -- ----- the dialogs -----
