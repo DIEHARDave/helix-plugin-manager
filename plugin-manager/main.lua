@@ -1523,7 +1523,14 @@ local function printer_states()
     if backend == zmod then
         local found, err = zmod.load()
         if not found then return nil, nil, err end
-        for name, p in pairs(found) do set[name] = p.enabled and "on" or "off" end
+        -- Installed = its folder is there (a section alone is a half-done
+        -- install, which Install finishes).
+        local dirs = rpc("server.files.get_directory", {path = "config/mod_data/plugins", extended = false})
+        local have = {}
+        for _, d in ipairs(type(dirs) == "table" and dirs.dirs or {}) do have[d.dirname] = true end
+        for name, p in pairs(found) do
+            if have[name] or p.enabled then set[name] = p.enabled and "on" or "off" end
+        end
     elseif backend == flsun then
         local found, err = flsun.load()
         if not found then return nil, nil, err end
@@ -1700,20 +1707,28 @@ local function zmod_install(r, progress)
         local ok, err = helix.moonraker.upload("config", ZMOD_USER_CONF, text)
         if not ok then return nil, "writing " .. ZMOD_USER_CONF .. ": " .. tostring(err) end
     end
+    -- Zmod's ENABLE_PLUGIN clones it from that section (Moonraker skips an
+    -- entry whose folder isn't there yet), includes it and runs install.sh.
+    progress("Downloading and turning it on (ENABLE_PLUGIN)...")
+    local ok, err = helix.gcode("ENABLE_PLUGIN NAME=" .. name)
+    if not ok then helix.log.info("ENABLE_PLUGIN " .. name .. ": " .. tostring(err)) end
+    local on = false
+    for _ = 1, 60 do
+        local cfg = helix.moonraker.download("config", ZMOD_PLUGINS_CFG)
+        if cfg and parse_enabled(cfg)[name] then
+            on = true
+            break
+        end
+        helix.sleep(2000)
+    end
+    if not on then
+        return nil, "ENABLE_PLUGIN did not turn it on" .. (ok and "" or (": " .. tostring(err)))
+    end
+    set_record(r.id, "printer")
+    -- Now that the folder is there, Moonraker lists it in Software Updates.
     progress("Restarting Moonraker...")
     rpc("server.restart")
-    local info = wait_for_moonraker(progress)
-    local v = info and info[name]
-    if not v then return nil, "Moonraker did not list " .. name .. "; check " .. ZMOD_USER_CONF end
-    if v.is_valid == false or v.corrupt then
-        progress("Downloading " .. repo .. "...")
-        local ok, err = rpc("machine.update.recover", {name = name, hard = true})
-        if not ok then return nil, "downloading: " .. tostring(err) end
-    end
-    progress("Turning it on...")
-    local ok, err = helix.gcode("ENABLE_PLUGIN NAME=" .. name)
-    if not ok then return nil, tostring(err) end
-    set_record(r.id, "printer")
+    wait_for_moonraker(progress)
     return "installed and on; Klipper restarts. It is in Software now"
 end
 
