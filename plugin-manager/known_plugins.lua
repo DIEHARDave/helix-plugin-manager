@@ -66,6 +66,12 @@ return {
                 kiln = "printwarden"}, channel = "dev",
      -- Not strictly a HelixScreen plugin: off the Community tab for now.
      community = false},
+    {kind = "printer", id = "pushraker", entry = "diehard-pushraker", repo = "DIEHARDave/diehard-pushraker",
+     path = "helixscreen/pushraker", title = "Notifications",
+     about = "diehard-pushraker's notification settings on this screen. Installs the diehard-pushraker printer plugin (push notifications, e-mail, Discord cards).",
+     printer = {zmod = "diehard-pushraker", flsun = "diehard-pushraker", kiln = "diehard-pushraker"},
+     -- A printer plugin with a screen part: off the Community tab, like PrintWarden.
+     community = false},
     {kind = "printer", id = "lanetag-klipper", repo = "DIEHARDave/lanetag-klipper",
      title = "LaneTag for Klipper",
      about = "NFC/RFID spool tags on the printer: a USB reader (PN532, ACR122U, ...) or a LaneTag Station Wi-Fi sets the active Spoolman spool, its material and color.",
