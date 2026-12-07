@@ -3,8 +3,9 @@
   <!-- The plugin list (full-screen overlay). A row tap asks, then runs
        ENABLE_PLUGIN or DISABLE_PLUGIN; Zmod restarts Klipper after it; FLSUN_Updater installs or removes it in the background.
        Tabs: Software (System on the Snapmaker U1: Firmware Config),
-       Updates (U1 only: plugins with an update.sh) and HelixScreen (updates for
-       HelixScreen's own plugins). The tab bar shows once a plugin manager
+       Updates (U1 only: plugins with an update.sh), HelixScreen (updates for
+       HelixScreen's own plugins) and Community (the catalog: install, and
+       remove what was installed there). The tab bar shows once a plugin manager
        is found (plugin-manager__show_tabs). An object takes at most one
        bind_flag rule, so each conditional part sits in its own wrapper. -->
   <view extends="overlay_panel" title="Printer Plugins" bg_color="#card_bg">
@@ -53,6 +54,19 @@
             </lv_obj>
           </lv_obj>
         </lv_button>
+        <lv_button name="plugin-manager__btn_tab_community" width="content" height="content" style_pad_all="#space_xs">
+          <event_cb trigger="clicked" callback="plugin_event" user_data="plugin-manager__tab_community"/>
+          <lv_obj name="plugin-manager__tab_community_box" width="content" height="content" flex_flow="column"
+                  style_pad_all="0" style_pad_gap="#space_xxs" scrollable="false" clickable="false"
+                  style_bg_opa="0" style_border_width="0">
+            <lv_label name="plugin-manager__tab_community_label" text="Community"
+                      style_text_font="#font_small" style_text_color="#text"/>
+            <lv_obj name="plugin-manager__tab_community_bar" width="100%" height="3" clickable="false"
+                    style_bg_color="#primary" style_bg_opa="255" style_border_width="0" style_radius="0">
+              <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="3"/>
+            </lv_obj>
+          </lv_obj>
+        </lv_button>
       </lv_obj>
       <lv_obj name="plugin-manager__head"
               width="100%" height="content" flex_flow="row" style_pad_all="0" style_pad_gap="#space_sm"
@@ -71,6 +85,11 @@
                 scrollable="false" style_bg_opa="0" style_border_width="0">
           <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="2"/>
           <text_small name="plugin-manager__scr_status" bind_text="plugin-manager__scr_status" width="100%"/>
+        </lv_obj>
+        <lv_obj name="plugin-manager__comm_status_box" flex_grow="1" height="content" style_pad_all="0"
+                scrollable="false" style_bg_opa="0" style_border_width="0">
+          <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="3"/>
+          <text_small name="plugin-manager__comm_status" bind_text="plugin-manager__comm_status" width="100%"/>
         </lv_obj>
         <lv_obj name="plugin-manager__ghzserg_box" width="content" height="content" style_pad_all="0"
                 scrollable="false" style_bg_opa="0" style_border_width="0">
@@ -120,6 +139,11 @@
         <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="2"/>
         <plugin_table name="plugin-manager__screen"/>
       </ui_card>
+      <ui_card name="plugin-manager__community_card"
+               width="100%" flex_grow="1" style_pad_all="#space_xs">
+        <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="3"/>
+        <plugin_table name="plugin-manager__community"/>
+      </ui_card>
       <lv_obj name="plugin-manager__hint_box" width="100%" height="content" style_pad_all="0"
               scrollable="false" style_bg_opa="0" style_border_width="0">
         <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="0"/>
@@ -134,6 +158,11 @@
               scrollable="false" style_bg_opa="0" style_border_width="0">
         <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="2"/>
         <text_xs name="plugin-manager__scr_hint" bind_text="plugin-manager__scr_hint" width="100%"/>
+      </lv_obj>
+      <lv_obj name="plugin-manager__comm_hint_box" width="100%" height="content" style_pad_all="0"
+              scrollable="false" style_bg_opa="0" style_border_width="0">
+        <bind_flag_if_not_eq subject="plugin-manager__tab" flag="hidden" ref_value="3"/>
+        <text_xs name="plugin-manager__comm_hint" bind_text="plugin-manager__comm_hint" width="100%"/>
       </lv_obj>
     </lv_obj>
   </view>

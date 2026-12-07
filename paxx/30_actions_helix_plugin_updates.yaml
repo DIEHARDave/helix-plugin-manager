@@ -10,9 +10,11 @@
 # writes /tmp/helix_plugin_update.request ("<name|all> <release|main>")
 # first, to pick one plugin or the main channel.
 #
-# A plugin the screen's catalog offers can also be installed when it is not
-# there yet: only the names in the case list in the runner below (each with
-# its GitHub repository and update script), never one named by the request.
+# A plugin the screen's Community tab offers can also be installed when it
+# is not there yet, and removed again ("<name> remove": its uninstall.sh,
+# then its folder): only the names in the case list in the runner below
+# (each with its GitHub repository and update script), never one named by
+# the request alone. The update script must honor REPO_DIR (first install).
 #
 # The updates run detached, in their own session, because an install
 # script may restart Firmware Config (whose child this action is), Moonraker
@@ -57,9 +59,12 @@ actions:
             NAME=${NAME:-all}
             CHANNEL=${CHANNEL:-release}
             case "$CHANNEL" in
-              release|main) ;;
+              release|main|remove) ;;
               *) echo "ERROR: unknown channel: $CHANNEL"; exit 1 ;;
             esac
+            if [ "$CHANNEL" = remove ] && [ "$NAME" = all ]; then
+              echo "ERROR: remove needs one plugin"; exit 1
+            fi
             case "$NAME" in
               ''|.*|*[!A-Za-z0-9_.-]*) echo "ERROR: not a plugin name: $NAME"; exit 1 ;;
             esac
@@ -83,7 +88,33 @@ actions:
               "$name" "$channel" $$ "$started" > "$RUN/state.json"
             rc=0
             found=0
-            for d in "$DATA"/*/; do
+            # The plugins the screen may install and remove.
+            src=""
+            case "$name" in
+              printwarden-klipper) src=DIEHARDave/printwarden-klipper/main/snapmaker_u1/update.sh ;;
+              lanetag-klipper) src=DIEHARDave/lanetag-klipper/main/snapmaker_u1/update.sh ;;
+            esac
+            if [ "$channel" = remove ]; then
+              found=1
+              if [ -z "$src" ]; then
+                echo "ERROR: $name can't be removed from the screen"
+                rc=1
+              elif [ -d "$DATA/$name" ]; then
+                echo "=== $name (remove) ==="
+                u=""
+                for s in snapmaker_u1/uninstall.sh paxx/uninstall.sh; do
+                  [ -f "$DATA/$name/$s" ] && { u="$DATA/$name/$s"; break; }
+                done
+                if [ -n "$u" ] && ! (cd / && bash "$u"); then
+                  echo "ERROR: $u failed; the folder stays"
+                  rc=1
+                else
+                  rm -rf "$DATA/$name" "$DATA/$name.old" "$DATA/$name.new"
+                  echo "Removed $DATA/$name"
+                fi
+              fi
+            fi
+            [ "$channel" = remove ] || for d in "$DATA"/*/; do
               d=${d%/}
               n=${d##*/}
               case "$n" in *.new|*.old) continue ;; esac
@@ -98,12 +129,8 @@ actions:
               done
             done
             if [ "$found" = 0 ]; then
-              # First install, for the plugins the screen's catalog offers:
-              # their update.sh downloads the plugin into $DATA/<name>.
-              src=""
-              case "$name" in
-                printwarden-klipper) src=DIEHARDave/printwarden-klipper/main/snapmaker_u1/update.sh ;;
-              esac
+              # First install, for the plugins on the list above: their
+              # update.sh downloads the plugin into $DATA/<name>.
               if [ -n "$src" ]; then
                 echo "=== $name (install) ==="
                 curl -fsSL "https://raw.githubusercontent.com/$src" -o "$RUN/install.sh" \

@@ -1,7 +1,7 @@
--- HelixScreen plugins whose update source Printer Plugins knows, for the
--- HelixScreen tab. A plugin can instead name its own source in its
--- manifest.json (see the README, "HelixScreen tab: third-party plugins");
--- that wins over this list.
+-- The catalog: the plugins the Community tab offers to install, and where
+-- the HelixScreen tab finds updates for them. A HelixScreen plugin can
+-- instead name its own update source in its manifest.json (see the README,
+-- "HelixScreen tab: third-party plugins"); that wins over this list.
 --
 -- One entry per plugin:
 --   kind   what the plugin is, and where it is listed once installed:
@@ -31,6 +31,14 @@
 --          action, paxx/30_actions_helix_plugin_updates.yaml, and in
 --          INSTALLABLE in paxx/paxx_settings.py), kiln = the folder in
 --          /data/ad5x/plugins (Kiln OS: install instructions only).
+--          For kind "printer", `path` is set only when the printer plugin
+--          brings its own HelixScreen part (that folder in its repository).
+--   with   kind "printer" only: ids of "screen" entries that Install offers
+--          to install too. They stay separate plugins: each is listed,
+--          updated and removed on its own.
+--
+-- Install and Remove are on the Community tab. Remove is offered only for
+-- plugins installed there; a plugin installed another way isn't listed.
 --
 -- An entry without kind is "screen".
 --
@@ -48,4 +56,9 @@ return {
      about = "PrintWarden's failure alerts and bed check on this screen. Installs the PrintWarden printer plugin, which needs a PrintWarden server on your network.",
      printer = {zmod = "printwarden", flsun = "printwarden-klipper", u1 = "printwarden-klipper",
                 kiln = "printwarden"}},
+    {kind = "printer", id = "lanetag-klipper", repo = "DIEHARDave/lanetag-klipper",
+     title = "LaneTag for Klipper",
+     about = "NFC/RFID spool tags on the printer: a USB reader (PN532, ACR122U, ...) or a LaneTag Station Wi-Fi sets the active Spoolman spool, its material and color.",
+     printer = {zmod = "ff_nfc", flsun = "lanetag-klipper", u1 = "lanetag-klipper", kiln = "ff_nfc"},
+     with = {"lanetag"}},
 }

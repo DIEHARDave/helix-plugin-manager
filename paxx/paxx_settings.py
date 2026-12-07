@@ -24,7 +24,7 @@
 #   GET  /server/paxx_settings/updates  plugins in /home/lava/printer_data
 #                                       with an update.sh, their installed
 #                                       and latest versions, the last update
-#   POST /server/paxx_settings/update   name=<plugin|all> channel=<release|main>
+#   POST /server/paxx_settings/update   name=<plugin|all> channel=<release|main|remove>
 #
 # The update scripts need root and Moonraker runs as lava, so an update goes
 # through Firmware Config's "helix-plugin-update" action
@@ -64,8 +64,9 @@ UPDATE_SCRIPTS = ("snapmaker_u1/update.sh", "paxx/update.sh")
 UPD_ACTION = "helix-plugin-update"
 UPD_REQUEST = "/tmp/helix_plugin_update.request"
 # Plugins the helix-plugin-update action can install when they are not on
-# the printer yet (its runner holds the same list, with the download).
-INSTALLABLE = ("printwarden-klipper",)
+# the printer yet, and remove (channel "remove"); its runner holds the same
+# list, with the download.
+INSTALLABLE = ("printwarden-klipper", "lanetag-klipper")
 UPD_DIR = "/run/helix-plugin-update"
 STAMP = ".installed_version"
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
@@ -399,8 +400,11 @@ class PaxxSettings:
     async def _ep_update(self, web_request: Any) -> Dict[str, Any]:
         name = web_request.get_str("name")
         channel = web_request.get_str("channel", self._channel())
-        if channel not in ("release", "main"):
+        if channel not in ("release", "main", "remove"):
             raise self.server.error("Unknown channel %s" % channel, 400)
+        if channel == "remove" and name not in INSTALLABLE:
+            raise self.server.error(
+                "%s can't be removed from the screen" % name, 403)
         names = [p["name"] for p in self._plugins()]
         if name != "all" and name not in names and name not in INSTALLABLE:
             raise self.server.error("No plugin %s with an update.sh" % name,

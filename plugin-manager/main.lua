@@ -89,7 +89,8 @@ local function set_tile()
     end
 end
 -- Tabs: 0 = Software (System on the U1: Firmware Config), 1 = Updates
--- (U1 only), 2 = HelixScreen (updates for its own plugins)
+-- (U1 only), 2 = HelixScreen (updates for its own plugins), 3 = Community
+-- (the catalog: install, and remove what was installed here)
 local tab = helix.subject.int("tab", 0)
 local show_tabs = helix.subject.int("show_tabs", 0)
 local has_u1_tab = helix.subject.int("has_u1_tab", 0)
@@ -102,6 +103,9 @@ local scr_status = helix.subject.string("scr_status", "")
 local scr_hint = helix.subject.string("scr_hint",
     "HelixScreen's own plugins. Refresh asks GitHub for new versions; tap a plugin to update it. The screen loads the new version within a minute or two.")
 local updates_tab_label = helix.subject.string("updates_tab_label", "Updates")
+local comm_status = helix.subject.string("comm_status", "")
+local comm_hint = helix.subject.string("comm_hint",
+    "Plugins you can install. Once installed, a plugin is updated in its own tab: HelixScreen plugins in HelixScreen, printer plugins in Software. Plugins installed here can be removed here.")
 local upd_status = helix.subject.string("upd_status", "")
 local upd_hint = helix.subject.string("upd_hint",
     "Tap a plugin to update it. The update runs in the background and may restart Klipper or Moonraker; the screen reconnects.")
@@ -432,6 +436,7 @@ end
 
 local load
 local load_updates
+local load_comm  -- the Community tab (defined below)
 local screen_entries  -- update entries the HelixScreen tab lists (defined below)
 
 local function update_poll()
@@ -743,9 +748,10 @@ load_updates = function()
     if my_update and not j.running and j.name == my_update.name
             and (tonumber(j.started) or 0) > my_update.after then
         if j.result == "ok" then
-            helix.ui.toast(my_update.title .. ": updated", "success")
+            helix.ui.toast(my_update.title .. ": " .. (my_update.done or "updated"), "success")
         else
-            helix.ui.toast(my_update.title .. ": update failed: " .. tostring(j.error or j.last_line), "error")
+            helix.ui.toast(my_update.title .. ": " .. (my_update.what or "update") .. " failed: "
+                .. tostring(j.error or j.last_line), "error")
         end
         my_update = nil
     end
@@ -1135,25 +1141,9 @@ local function gh_install(id, src, tag, progress)
     return true
 end
 
--- Adds GitHub sources (and the catalog's plugins that aren't installed) to
--- `found`. cands: the update entries, so a catalog plugin whose clone is
--- there but switched off says so instead of offering a second copy.
+-- Adds GitHub sources to `found` (the installed folders). The catalog's
+-- plugins that aren't installed are in the Community tab.
 local function gh_fill(found, cands)
-    for _, k in ipairs(KNOWN) do
-        if k.repo and not found[k.id] then
-            local s = {id = k.id, title = k.title or k.id, version = "", installed = "",
-                       latest = "", state = "Install", can = false, missing = true,
-                       about = type(k.about) == "string" and k.about or nil,
-                       printer = k.kind == "printer" and type(k.printer) == "table" and k.printer or nil,
-                       printer_repo = k.repo}
-            local n = entry_for(s, cands)
-            if n then
-                s.state = "Off"
-                s.off_entry = n
-            end
-            found[k.id] = s
-        end
-    end
     for _, s in pairs(found) do
         -- A printer plugin's screen part comes with the printer plugin: never
         -- from GitHub (its folder is a link into the printer plugin's clone).
@@ -1448,20 +1438,234 @@ local function ask_gh(id)
     })
 end
 
--- ---------- screen plugins: printer plugins from the catalog ----------
+-- ---------- Community tab: the catalog ----------
 --
--- A catalog entry with `printer` names a printer plugin that brings its
--- HelixScreen part with it. Install installs the printer plugin with the
--- printer's own plugin system, which adds its Software Updates entry and
--- links the screen part into config/helixscreen/plugins:
---   Zmod: an [update_manager] section in mod_data/user.moonraker.conf,
---         a Moonraker restart (which clones it), then ENABLE_PLUGIN.
---   FLSUN_Updater: its registry installs it in the background.
---   Snapmaker U1: the helix-plugin-update action downloads it (only names
---         on its install list).
---   Kiln OS: needs a clone over SSH, so the dialog says how.
+-- Every plugin in known_plugins.lua that isn't installed, with Install, and
+-- the ones this screen installed, with Remove. A plugin installed another
+-- way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) is
+-- not listed: it is removed the way it was installed. Once installed, a
+-- plugin is listed and updated in its own tab: kind "screen" in the
+-- HelixScreen tab, kind "printer" in Software (Updates on the U1).
+--
+-- What this screen installed is kept in Moonraker's database
+-- (namespace helix_plugin_manager, key "installed": id -> {kind, backend}).
+--
+-- How each kind installs:
+--   screen   the plugin folder from the repository's latest GitHub release
+--            (as the HelixScreen tab updates it).
+--   printer  with the printer's own plugin system, so it also gets its
+--            Software Updates entry:
+--     Zmod: an [update_manager] section in mod_data/user.moonraker.conf, a
+--           Moonraker restart (which clones it), then ENABLE_PLUGIN.
+--     FLSUN_Updater: its registry installs it in the background.
+--     Snapmaker U1: the helix-plugin-update action downloads it (only
+--           names on its install list).
+--     Kiln OS: needs a clone over SSH, so the row says how.
+--   A printer entry's `with` names screen entries that Install offers too.
+--   They stay separate plugins: each is listed, updated and removed on
+--   its own.
 
 local ZMOD_USER_CONF = "mod_data/user.moonraker.conf"
+local OWN_OWNER = "DIEHARDave"
+
+local comm = {}           -- id -> row (see load_comm)
+local comm_busy = nil     -- the id being installed or removed
+local comm_loading = false
+local records = nil       -- id -> {kind =, backend =}: what this screen installed
+
+local comm_list = helix.ui.table("community", {
+    columns = {{title = "Plugin", width = 32}, {title = "Kind", width = 16},
+               {title = "From", width = 26}, {title = ""}},
+    on_activate = function(key) ask_community(key) end,
+})
+
+local function kind_of(k)
+    return k.kind == "printer" and "printer" or "screen"
+end
+
+local function owner_label(k)
+    local owner = type(k.repo) == "string" and k.repo:match("^([^/]+)/") or "?"
+    if owner == OWN_OWNER then return owner end
+    return owner .. " (community)"
+end
+
+local function read_records()
+    if records then return records end
+    local res = rpc("server.database.get_item", {namespace = DB_NS, key = "installed"})
+    records = (type(res) == "table" and type(res.value) == "table") and res.value or {}
+    return records
+end
+
+local function save_records()
+    rpc("server.database.post_item", {namespace = DB_NS, key = "installed", value = records or {}})
+end
+
+local function set_record(id, kind)
+    read_records()
+    records[id] = kind and {kind = kind, backend = on_kiln and "Kiln" or (backend and backend.label or "?")} or nil
+    save_records()
+end
+
+-- The printer plugin's name on this printer, or nil.
+local function printer_name(k)
+    local p = type(k.printer) == "table" and k.printer or {}
+    if on_kiln then return p.kiln end
+    if backend == zmod then return p.zmod end
+    if backend == flsun then return p.flsun end
+    if backend == paxx then return p.u1 end
+    return nil
+end
+
+-- The printer plugins installed here: name -> "on", "off", "installing" or
+-- "removing"; and for FLSUN_Updater the names its registry offers.
+local function printer_states()
+    local set, offered = {}, nil
+    if backend == zmod then
+        local found, err = zmod.load()
+        if not found then return nil, nil, err end
+        for name, p in pairs(found) do set[name] = p.enabled and "on" or "off" end
+    elseif backend == flsun then
+        local found, err = flsun.load()
+        if not found then return nil, nil, err end
+        offered = {}
+        for name, p in pairs(found) do
+            offered[name] = true
+            if p.enabled and p.installed then set[name] = "on"
+            elseif p.installed then set[name] = "removing"
+            elseif p.enabled then set[name] = "installing" end
+        end
+    elseif backend == paxx then
+        local res, err = rpc("server.paxx_settings.updates")
+        if not res then return nil, nil, err end
+        for _, p in ipairs(res.plugins or {}) do
+            if type(p.name) == "string" then set[p.name] = "on" end
+        end
+        upd_job = type(res.job) == "table" and res.job or upd_job
+        upd_ready = res.ready == true
+        if not upd_ready then upd_status:set(tostring(res.why or "Firmware Config can't run updates")) end
+    else
+        local st, err = rpc("machine.update.status")
+        if not st then return nil, nil, err end
+        for name in pairs(st.version_info or {}) do set[name] = "on" end
+    end
+    return set, offered
+end
+
+local INST_TEXT = {on = "Installed", off = "Installed (off)",
+                   installing = "Installing...", removing = "Removing..."}
+
+local function render_comm()
+    local ids = {}
+    for id in pairs(comm) do ids[#ids + 1] = id end
+    table.sort(ids, function(a, b) return comm[a].title:lower() < comm[b].title:lower() end)
+    local rows, todo = {}, 0
+    for _, id in ipairs(ids) do
+        local r = comm[id]
+        local state = r.state
+        if comm_busy == id then state = r.present and "Removing..." or "Installing..." end
+        if not r.present then todo = todo + 1 end
+        rows[#rows + 1] = {key = id, r.title, r.kind == "printer" and "Printer" or "HelixScreen",
+                           owner_label(r.k), state}
+    end
+    comm_list:set_rows(rows)
+    return todo, #ids - todo
+end
+
+load_comm = function(do_refresh)
+    if comm_loading or not (backend or on_kiln) then return end
+    comm_loading = true
+    if do_refresh then gh_latest = {} end
+    read_records()
+    local folders = read_screen_plugins() or {}
+    screen_cache = folders
+    local pset, offered, perr = printer_states()
+    -- A U1 install runs in the background: its record stays until it ends.
+    local waiting = backend == paxx and (upd_job.running or my_update ~= nil)
+    local rows, dirty = {}, false
+    for _, k in ipairs(KNOWN) do
+        local kind = kind_of(k)
+        local r = {k = k, id = k.id, kind = kind, title = k.title or k.id,
+                   mine = records[k.id] ~= nil, can = false}
+        local known_state = true
+        if kind == "screen" then
+            r.present = folders[k.id] ~= nil
+            r.state = "Installed"
+        else
+            r.name = printer_name(k)
+            local st = r.name and pset and pset[r.name]
+            r.present = st ~= nil and st ~= false
+            r.state = st and INST_TEXT[st] or "Installed"
+            known_state = pset ~= nil
+        end
+        if r.present then
+            -- Installed another way: managed where it was installed.
+            if r.mine then rows[k.id] = r end
+        else
+            if r.mine and known_state and not waiting then
+                records[k.id] = nil
+                r.mine = false
+                dirty = true
+            end
+            r.state = "Install"
+            if r.mine and waiting then
+                r.state = "Installing..."
+                r.why = "still installing; the output is in Updates"
+            elseif kind == "screen" then
+                comm_status:set("Checking " .. tostring(k.repo) .. "...")
+                local tag, err = gh_latest_tag(k.repo)
+                if tag then
+                    r.latest = tag
+                    r.can = true
+                else
+                    r.gh_err = err
+                    r.state = gh_err_state(err)
+                end
+            elseif on_kiln or not backend then
+                r.can = true  -- the dialog says how
+            elseif not known_state then
+                r.state = "?"
+                r.why = tostring(perr)
+            elseif not r.name then
+                r.state = "Not here"
+                r.why = r.title .. " has no install for " .. backend.label
+            elseif offered and not offered[r.name] then
+                r.state = "Not listed"
+                r.why = "this FLSUN_Updater doesn't list " .. r.name .. ": update FLSUN_Updater"
+            else
+                r.can = true
+            end
+            rows[k.id] = r
+        end
+    end
+    if dirty then save_records() end
+    comm_loading = false
+    comm = rows
+    local todo, mine = render_comm()
+    if not comm_busy then
+        local line = string.format("%d to install", todo)
+        if mine > 0 then line = line .. string.format(", %d installed here", mine) end
+        if perr then line = line .. "; printer plugins: " .. tostring(perr) end
+        comm_status:set(line)
+    end
+end
+
+local function comm_refuse_reason()
+    if comm_busy then return comm[comm_busy] and (comm[comm_busy].title .. " is still working") or "busy" end
+    return screen_refuse_reason()
+end
+
+-- ----- installing -----
+
+local function screen_install(r, progress)
+    local k = r.k
+    local tag, err = gh_latest_tag(k.repo)
+    if not tag then return nil, gh_err_text(err) end
+    local ok, ierr = gh_install(k.id, {repo = k.repo, path = k.path or k.id}, tag, progress)
+    if not ok then return nil, ierr end
+    resync_screen()
+    set_record(k.id, "screen")
+    return "installed; turn it on in Settings > Plugins. It updates in the HelixScreen tab"
+end
 
 local function zmod_section(name, repo)
     return "[update_manager " .. name .. "]\n"
@@ -1473,145 +1677,317 @@ local function zmod_section(name, repo)
         .. "primary_branch: main\n"
 end
 
--- The update manager's entry `name` once Moonraker answers again, or nil.
-local function wait_for_entry(name, progress)
+-- Waits for Moonraker after a restart; returns its update entries, or nil.
+local function wait_for_moonraker(progress)
+    helix.sleep(3000)
     for i = 1, 40 do
-        helix.sleep(3000)
         local st = rpc("machine.update.status")
-        if st and type(st.version_info) == "table" then
-            local v = st.version_info[name]
-            if v then return v end
-            if i > 5 then return nil end  -- Moonraker is up, the entry isn't
-        end
+        if st and type(st.version_info) == "table" then return st.version_info end
         progress(string.format("Waiting for Moonraker (%ds)...", i * 3))
+        helix.sleep(3000)
     end
     return nil
 end
 
-local function zmod_install(s, name, progress)
-    if not s.off_entry then
-        progress("Adding the Software Updates entry...")
-        local text = helix.moonraker.download("config", ZMOD_USER_CONF) or ""
-        local head = "[update_manager " .. name .. "]"
-        if not text:find(head, 1, true) then
-            if text ~= "" and text:sub(-1) ~= "\n" then text = text .. "\n" end
-            if text ~= "" then text = text .. "\n" end
-            text = text .. zmod_section(name, s.printer_repo)
-            local ok, err = helix.moonraker.upload("config", ZMOD_USER_CONF, text)
-            if not ok then return nil, "writing " .. ZMOD_USER_CONF .. ": " .. tostring(err) end
-        end
-        progress("Restarting Moonraker...")
-        rpc("server.restart")
-        local v = wait_for_entry(name, progress)
-        if not v then return nil, "Moonraker did not list " .. name .. "; check " .. ZMOD_USER_CONF end
-        if v.is_valid == false or v.corrupt then
-            progress("Downloading " .. s.printer_repo .. "...")
-            local ok, err = rpc("machine.update.recover", {name = name, hard = true})
-            if not ok then return nil, "downloading: " .. tostring(err) end
-        end
+local function zmod_install(r, progress)
+    local name, repo = r.name, r.k.repo
+    progress("Adding the Software Updates entry...")
+    local text = helix.moonraker.download("config", ZMOD_USER_CONF) or ""
+    if not text:find("[update_manager " .. name .. "]", 1, true) then
+        if text ~= "" and text:sub(-1) ~= "\n" then text = text .. "\n" end
+        if text ~= "" then text = text .. "\n" end
+        text = text .. zmod_section(name, repo)
+        local ok, err = helix.moonraker.upload("config", ZMOD_USER_CONF, text)
+        if not ok then return nil, "writing " .. ZMOD_USER_CONF .. ": " .. tostring(err) end
+    end
+    progress("Restarting Moonraker...")
+    rpc("server.restart")
+    local info = wait_for_moonraker(progress)
+    local v = info and info[name]
+    if not v then return nil, "Moonraker did not list " .. name .. "; check " .. ZMOD_USER_CONF end
+    if v.is_valid == false or v.corrupt then
+        progress("Downloading " .. repo .. "...")
+        local ok, err = rpc("machine.update.recover", {name = name, hard = true})
+        if not ok then return nil, "downloading: " .. tostring(err) end
     end
     progress("Turning it on...")
     local ok, err = helix.gcode("ENABLE_PLUGIN NAME=" .. name)
     if not ok then return nil, tostring(err) end
-    return "is on. Klipper restarts; then turn " .. s.title .. " on in Settings > Plugins"
+    set_record(r.id, "printer")
+    return "installed and on; Klipper restarts. It is in Software now"
 end
 
-local function flsun_install(s, name)
-    local res, err = rpc("server.flsun_plugins.set", {name = name, enabled = true})
-    if not res then
-        return nil, tostring(err) .. " (update FLSUN_Updater: older ones don't list " .. name .. ")"
+local function printer_install(r, progress)
+    if backend == zmod then return zmod_install(r, progress) end
+    if backend == flsun then
+        local res, err = rpc("server.flsun_plugins.set", {name = r.name, enabled = true})
+        if not res then return nil, tostring(err) end
+        set_record(r.id, "printer")
+        return "will be installed in the background. It is in Software now"
     end
-    return "will be installed in the background. Then turn " .. s.title .. " on in Settings > Plugins"
-end
-
-local function printer_install(id)
-    local s = screen[id]
-    if not s then return end
-    local why = screen_refuse_reason()
-    if why then
-        helix.ui.toast(s.title .. ": " .. why, "warning")
-        return
-    end
-    local names = s.printer
     if backend == paxx then
-        local uwhy = upd_refuse_reason()
-        if uwhy then
-            helix.ui.toast(s.title .. ": " .. uwhy, "warning")
-            return
-        end
-        run_update(names.u1, s.title)
-        screen_cache = nil
+        local why = upd_refuse_reason()
+        if why then return nil, why end
+        local res, err = rpc("server.paxx_settings.update", {name = r.name, channel = channel()})
+        if not res then return nil, tostring(err) end
+        set_record(r.id, "printer")
+        my_update = {name = r.name, title = r.title, after = tonumber(upd_job.started) or 0,
+                     done = "installed", what = "install"}
+        load_updates()
+        return "is installing in the background; Klipper restarts. It is in Updates once done"
+    end
+    return nil, "no plugin manager here"
+end
+
+local function comm_install(id, also)
+    local r = comm[id]
+    if not r then return end
+    local why = comm_refuse_reason()
+    if why then
+        helix.ui.toast(r.title .. ": " .. why, "warning")
         return
     end
-    local name = backend == zmod and names.zmod or names.flsun
-    scr_busy = s.id
-    render_screen()
-    local progress = function(text) scr_status:set(s.title .. ": " .. text) end
-    local done, err
-    if backend == zmod then
-        done, err = zmod_install(s, name, progress)
-    else
-        done, err = flsun_install(s, name)
+    comm_busy = id
+    render_comm()
+    -- Screen plugins first: they need no restart.
+    for _, sid in ipairs(also or {}) do
+        local sr = comm[sid]
+        if sr and not sr.present and sr.can then
+            local done, err = screen_install(sr, function(t) comm_status:set(sr.title .. ": " .. t) end)
+            if done then
+                helix.ui.toast(sr.title .. " " .. done, "success")
+            else
+                helix.ui.toast(sr.title .. ": " .. tostring(err), "error")
+            end
+        end
     end
-    scr_busy = nil
-    if not done then
-        helix.ui.toast(s.title .. ": " .. tostring(err), "error")
+    local progress = function(t) comm_status:set(r.title .. ": " .. t) end
+    local done, err
+    if r.kind == "screen" then
+        done, err = screen_install(r, progress)
     else
-        helix.ui.toast(s.title .. " " .. done, "success")
+        done, err = printer_install(r, progress)
+    end
+    comm_busy = nil
+    if done then
+        if r.kind == "printer" and r.k.path then
+            done = done .. "; then turn " .. r.title .. " on in Settings > Plugins"
+        end
+        helix.ui.toast(r.title .. " " .. done, "success")
+    else
+        helix.ui.toast(r.title .. ": " .. tostring(err), "error")
     end
     screen_cache = nil
-    load_screen(false)
+    load_comm(false)
 end
 
-local function ask_printer(id)
-    local s = screen[id]
-    local names = s.printer
-    if on_kiln or not backend then
-        local folder = names.kiln
-        helix.ui.toast(s.title .. ": install it over SSH"
-            .. (folder and (" into /data/ad5x/plugins/" .. folder .. ", then ENABLE_PLUGIN NAME=" .. folder .. " ROOT=1") or "")
-            .. "; see github.com/" .. s.printer_repo, "info")
-        return
+-- ----- removing (only what this screen installed) -----
+
+local function zmod_remove(r, progress)
+    local name = r.name
+    progress("Turning it off...")
+    local ok, err = helix.gcode("DISABLE_PLUGIN NAME=" .. name)
+    if not ok then helix.log.info("DISABLE_PLUGIN " .. name .. ": " .. tostring(err)) end
+    local off = false
+    for _ = 1, 30 do
+        helix.sleep(2000)
+        local cfg = helix.moonraker.download("config", ZMOD_PLUGINS_CFG)
+        if cfg and not parse_enabled(cfg)[name] then
+            off = true
+            break
+        end
     end
-    local name = backend == zmod and names.zmod or backend == flsun and names.flsun
-        or backend == paxx and names.u1
-    if not name then
-        helix.ui.toast(s.title .. " can't be installed from this screen on " .. backend.label, "info")
-        return
+    if not off then return nil, "it is still on after DISABLE_PLUGIN" end
+    progress("Removing the Software Updates entry...")
+    local text = helix.moonraker.download("config", ZMOD_USER_CONF) or ""
+    local out, skip = {}, false
+    for line in lines(text) do
+        local sec = line:match("^%s*%[([^%]]+)%]")
+        if sec then skip = sec == "update_manager " .. name end
+        if not skip then out[#out + 1] = line end
     end
-    local why = screen_refuse_reason()
+    while #out > 0 and out[#out]:match("^%s*$") do out[#out] = nil end
+    local uok, uerr = helix.moonraker.upload("config", ZMOD_USER_CONF, table.concat(out, "\n") .. "\n")
+    if not uok then return nil, "writing " .. ZMOD_USER_CONF .. ": " .. tostring(uerr) end
+    progress("Restarting Moonraker...")
+    rpc("server.restart")
+    local info = wait_for_moonraker(progress)
+    if not info then return nil, "Moonraker did not come back" end
+    progress("Deleting the clone...")
+    local dok, derr = rpc("server.files.delete_directory",
+                          {path = "config/mod_data/plugins/" .. name, force = true})
+    if not dok then return nil, "deleting mod_data/plugins/" .. name .. ": " .. tostring(derr) end
+    set_record(r.id, nil)
+    return "removed"
+end
+
+local function comm_remove(id)
+    local r = comm[id]
+    if not r then return end
+    local why = comm_refuse_reason()
     if why then
-        helix.ui.toast(why, "warning")
+        helix.ui.toast(r.title .. ": " .. why, "warning")
+        return
+    end
+    comm_busy = id
+    render_comm()
+    local progress = function(t) comm_status:set(r.title .. ": " .. t) end
+    local done, err
+    if r.kind == "screen" then
+        local ok, derr = rpc("server.files.delete_directory",
+                             {path = "config/" .. SCREEN_DIR .. "/" .. r.id, force = true})
+        if ok then
+            set_record(r.id, nil)
+            done = "removed"
+        else
+            err = derr
+        end
+    elseif backend == zmod then
+        done, err = zmod_remove(r, progress)
+    elseif backend == flsun then
+        local res, serr = rpc("server.flsun_plugins.set", {name = r.name, enabled = false})
+        if res then
+            set_record(r.id, nil)
+            done = "will be removed in the background"
+        else
+            err = serr
+        end
+    elseif backend == paxx then
+        err = upd_refuse_reason()
+        if not err then
+            local res, serr = rpc("server.paxx_settings.update", {name = r.name, channel = "remove"})
+            if res then
+                set_record(r.id, nil)
+                my_update = {name = r.name, title = r.title, after = tonumber(upd_job.started) or 0,
+                             done = "removed", what = "removal"}
+                load_updates()
+                done = "is being removed in the background; Klipper restarts"
+            else
+                err = serr
+            end
+        end
+    else
+        err = "can't remove it here"
+    end
+    comm_busy = nil
+    if done then
+        helix.ui.toast(r.title .. " " .. done, "success")
+    else
+        helix.ui.toast(r.title .. ": " .. tostring(err), "error")
+    end
+    screen_cache = nil
+    load_comm(false)
+end
+
+-- ----- the dialogs -----
+
+local function with_rows(r)
+    local out = {}
+    for _, sid in ipairs(type(r.k.with) == "table" and r.k.with or {}) do
+        local sr = comm[sid]
+        if sr and not sr.present and sr.can then out[#out + 1] = sr end
+    end
+    return out
+end
+
+local function ask_comm_install(r)
+    local k = r.k
+    if r.kind == "screen" then
+        helix.ui.confirm("Install " .. r.title .. "?",
+            (k.about and (k.about .. " ") or "") .. "Downloads " .. r.title .. " " .. tostring(r.latest)
+            .. " from github.com/" .. k.repo .. " into config/" .. SCREEN_DIR .. "/" .. k.id
+            .. ". Then turn it on in Settings > Plugins. It updates in the HelixScreen tab.", {
+            severity = "info",
+            confirm_text = "Install",
+            on_confirm = function() comm_install(r.id) end,
+        })
+        return
+    end
+    if on_kiln or not backend then
+        local folder = type(k.printer) == "table" and k.printer.kiln
+        helix.ui.toast(r.title .. ": install it over SSH: clone github.com/" .. k.repo
+            .. (folder and (" into /data/ad5x/plugins/" .. folder .. ", then run ENABLE_PLUGIN NAME="
+                .. folder .. " ROOT=1") or ""), "info")
         return
     end
     local how
     if backend == zmod then
-        how = s.off_entry and ("Turns on the printer plugin " .. name .. " (ENABLE_PLUGIN), which links its screen part. Klipper restarts.")
-            or ("Adds " .. name .. " to Software Updates (" .. ZMOD_USER_CONF .. "), restarts Moonraker so it downloads github.com/"
-                .. s.printer_repo .. ", then turns it on (ENABLE_PLUGIN). Klipper restarts.")
+        how = "Adds " .. r.name .. " to Software Updates (" .. ZMOD_USER_CONF
+            .. "), restarts Moonraker so it downloads github.com/" .. k.repo
+            .. ", then turns it on (ENABLE_PLUGIN). Klipper restarts."
     elseif backend == flsun then
-        how = "FLSUN_Updater installs the printer plugin " .. name .. " from github.com/" .. s.printer_repo
+        how = "FLSUN_Updater installs " .. r.name .. " from github.com/" .. k.repo
             .. " in the background, with its Software Updates entry. Klipper restarts."
     else
-        how = "Downloads the printer plugin " .. name .. " from github.com/" .. s.printer_repo
-            .. " (" .. channel() .. ") and runs its install script as root. Klipper restarts."
+        how = "Downloads " .. r.name .. " from github.com/" .. k.repo .. " (" .. channel()
+            .. ") and runs its install script as root. Klipper restarts."
     end
-    local verb = s.off_entry and "Turn on" or "Install"
-    helix.ui.confirm(verb .. " " .. s.title .. "?",
-        (s.about and (s.about .. " ") or "") .. how .. " Then turn " .. s.title .. " on in Settings > Plugins.", {
+    local also = with_rows(r)
+    local ids, names = {}, {}
+    for _, sr in ipairs(also) do
+        ids[#ids + 1] = sr.id
+        names[#names + 1] = sr.title
+    end
+    local also_text = ""
+    if #also > 0 then
+        also_text = " Also installs the HelixScreen plugin " .. table.concat(names, ", ")
+            .. ": a separate plugin, listed and updated in the HelixScreen tab."
+    end
+    helix.ui.confirm("Install " .. r.title .. "?",
+        (k.about and (k.about .. " ") or "") .. how .. also_text, {
         severity = "info",
-        confirm_text = verb,
-        on_confirm = function() printer_install(id) end,
+        confirm_text = "Install",
+        on_confirm = function() comm_install(r.id, ids) end,
     })
+end
+
+local function ask_comm_remove(r)
+    if r.id == "plugin-manager" then
+        helix.ui.toast("Printer Plugins can't remove itself from here", "info")
+        return
+    end
+    local how
+    if r.kind == "screen" then
+        how = "Deletes config/" .. SCREEN_DIR .. "/" .. r.id .. "."
+    elseif backend == zmod then
+        how = "Turns it off (DISABLE_PLUGIN, which runs its uninstall), removes its Software Updates entry, restarts Moonraker and deletes mod_data/plugins/" .. r.name .. ". Klipper restarts."
+    elseif backend == flsun then
+        how = "FLSUN_Updater runs its uninstall and deletes the clone, in the background."
+    else
+        how = "Runs its uninstall script as root and deletes /home/lava/printer_data/" .. tostring(r.name) .. ". Klipper restarts."
+    end
+    helix.ui.confirm("Remove " .. r.title .. "?",
+        how .. " Its settings in printer_data stay."
+        .. (type(r.k.with) == "table" and #r.k.with > 0
+            and " Plugins installed with it stay: remove them on their own." or ""), {
+        severity = "warning",
+        confirm_text = "Remove",
+        on_confirm = function() comm_remove(r.id) end,
+    })
+end
+
+function ask_community(id)
+    local r = comm[id]
+    if not r then return end
+    local why = comm_refuse_reason()
+    if why then
+        helix.ui.toast(why, "warning")
+        return
+    end
+    if r.present then
+        ask_comm_remove(r)
+    elseif r.can then
+        ask_comm_install(r)
+    elseif r.gh_err then
+        helix.ui.toast(r.title .. ": " .. gh_err_text(r.gh_err), "warning")
+    else
+        helix.ui.toast(r.title .. ": " .. tostring(r.why or r.state), "info")
+    end
 end
 
 function ask_screen_update(id)
     local s = screen[id]
     if not s then return end
-    if s.printer and s.missing then
-        ask_printer(id)
-        return
-    end
     if s.off_entry then
         helix.ui.toast(s.title .. " is installed (" .. s.off_entry .. ") but off: turn it on in the Software tab", "info")
         return
@@ -1770,12 +2146,22 @@ local function open_page()
     load()
     if backend == paxx and tab:get() == 1 then load_updates() end
     if tab:get() == 2 then load_screen(false) end
+    if tab:get() == 3 then load_comm(false) end
 end
 
 helix.ui.on("open", function() open_page() end)
 helix.ui.on("refresh", function()
     local t = tab:get()
-    if t == 2 then
+    if t == 3 then
+        if comm_busy then
+            helix.ui.toast(comm[comm_busy] and (comm[comm_busy].title .. " is still working") or "busy", "warning")
+        else
+            comm_status:set("Reading the catalog...")
+            if gh_latch == "crashed" then gh_latch = "trying" end
+            records = nil
+            load_comm(true)
+        end
+    elseif t == 2 then
         local why = screen_refuse_reason()
         if why then
             helix.ui.toast(why, "warning")
@@ -1798,6 +2184,12 @@ helix.ui.on("tab_screen", function()
     tab:set(2)
     scr_status:set("Reading the HelixScreen plugins...")
     load_screen(false)
+end)
+helix.ui.on("tab_community", function()
+    if not (backend or on_kiln) then return end
+    tab:set(3)
+    comm_status:set("Reading the catalog...")
+    load_comm(false)
 end)
 helix.ui.on("tab_settings", function()
     if on_kiln then return end
