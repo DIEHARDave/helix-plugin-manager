@@ -1644,8 +1644,10 @@ load_comm = function(do_refresh)
     local rows, dirty = {}, false
     for _, k in ipairs(KNOWN) do
         -- Kiln OS installs and updates printer plugins itself (its plugin
-        -- system): only HelixScreen plugins are offered there.
-        if not (on_kiln and kind_of(k) == "printer") then
+        -- system): only HelixScreen plugins are offered there. An entry with
+        -- community = false is never offered (it is in the catalog only to
+        -- be listed in the right tab).
+        if k.community ~= false and not (on_kiln and kind_of(k) == "printer") then
             local kind = kind_of(k)
             local r = {k = k, id = k.id, kind = kind, title = k.title or k.id,
                        mine = records[k.id] ~= nil, can = false}

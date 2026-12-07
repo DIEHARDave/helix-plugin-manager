@@ -91,7 +91,6 @@ actions:
             # The plugins the screen may install and remove.
             src=""
             case "$name" in
-              printwarden-klipper) src=DIEHARDave/printwarden-klipper/main/snapmaker_u1/update.sh ;;
               lanetag-klipper) src=DIEHARDave/lanetag-klipper/main/snapmaker_u1/update.sh ;;
             esac
             if [ "$channel" = remove ]; then

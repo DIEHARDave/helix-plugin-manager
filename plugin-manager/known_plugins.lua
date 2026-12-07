@@ -36,6 +36,8 @@
 --   channel  kind "printer" only, Zmod: the update entry's channel, "stable"
 --          (default: release tags) or "dev" (every commit on main, for a
 --          plugin with no release yet)
+--   community  false: not offered on the Community tab (the entry still
+--          decides where the plugin is listed once installed)
 --   with   kind "printer" only: ids of "screen" entries that Install offers
 --          to install too. They stay separate plugins: each is listed,
 --          updated and removed on its own. Before installing, this writes
@@ -61,7 +63,9 @@ return {
      path = "helixscreen/printwarden", title = "PrintWarden",
      about = "PrintWarden's failure alerts and bed check on this screen. Installs the PrintWarden printer plugin, which needs a PrintWarden server on your network.",
      printer = {zmod = "printwarden", flsun = "printwarden-klipper", u1 = "printwarden-klipper",
-                kiln = "printwarden"}, channel = "dev"},
+                kiln = "printwarden"}, channel = "dev",
+     -- Not strictly a HelixScreen plugin: off the Community tab for now.
+     community = false},
     {kind = "printer", id = "lanetag-klipper", repo = "DIEHARDave/lanetag-klipper",
      title = "LaneTag for Klipper",
      about = "NFC/RFID spool tags on the printer: a USB reader (PN532, ACR122U, ...) or a LaneTag Station Wi-Fi sets the active Spoolman spool, its material and color.",

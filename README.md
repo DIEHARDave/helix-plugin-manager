@@ -131,7 +131,6 @@ Once installed, a plugin is listed, turned on and off and updated in its own tab
 |---|---|---|
 | [LaneTag](https://github.com/DIEHARDave/lanetag-helixscreen) (`lanetag-helixscreen`) | HelixScreen | Spool tags on the screen: reads, writes and assigns NFC spool tags. Needs LaneTag for Klipper on the printer or a LaneTag Station Wi-Fi. |
 | [LaneTag for Klipper](https://github.com/DIEHARDave/lanetag-klipper) (`lanetag-klipper`) | Printer | NFC/RFID spool tags on the printer, from a USB reader or a LaneTag Station Wi-Fi. Install offers LaneTag (HelixScreen) with it. |
-| [PrintWarden](https://github.com/DIEHARDave/printwarden-klipper) (`printwarden-klipper`) | Printer | Checks the bed before each print; PrintWarden's failure alerts and bed check on the screen (its own HelixScreen part). Needs a [PrintWarden](https://github.com/DIEHARDave/PrintWarden) server on your network. |
 
 **Installed together, kept apart.** A printer entry can name HelixScreen plugins that go with it (`with`). Install then offers them too. They stay separate plugins: each is listed in its own tab, updated on its own, and removed on its own.
 
