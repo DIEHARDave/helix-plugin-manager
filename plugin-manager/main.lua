@@ -1527,8 +1527,8 @@ local comm_loading = false
 local records = nil       -- id -> {kind =, backend =}: what this screen installed
 
 local comm_list = helix.ui.table("community", {
-    columns = {{title = "Plugin", width = 32}, {title = "Kind", width = 16},
-               {title = "From", width = 26}, {title = ""}},
+    columns = {{title = "Plugin", width = 28}, {title = "Kind", width = 22},
+               {title = "From", width = 24}, {title = ""}},
     on_activate = function(key) ask_community(key) end,
 })
 
