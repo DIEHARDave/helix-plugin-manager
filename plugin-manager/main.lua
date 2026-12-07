@@ -997,7 +997,9 @@ end
 
 -- On the FLSun T1, FLSUN_Updater's Moonraker component fetches from GitHub
 -- for the screen (its HelixScreen build aborts on a plugin's own request to
--- a host name). nil = not asked yet, true/false = it has the endpoint.
+-- a host name). Text comes back as is, other files as base64 (decoding
+-- a big file here would take longer than a plugin may run).
+-- nil = not asked yet, true/false = it has the endpoint.
 local gh_proxy = nil
 
 local function gh_proxy_get(url, accept)
@@ -1010,7 +1012,9 @@ local function gh_proxy_get(url, accept)
         return nil, tostring(err)
     end
     gh_proxy = true
-    return {status = tonumber(res.status) or 0, body = b64decode(res.body or "")}
+    local body = res.text
+    if type(body) ~= "string" then body = b64decode(res.body or "") end
+    return {status = tonumber(res.status) or 0, body = body}
 end
 
 local function gh_get(url, accept)
