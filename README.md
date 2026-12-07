@@ -140,7 +140,7 @@ Once installed, a plugin is listed, turned on and off and updated in its own tab
 | Zmod | Adds the `[update_manager]` section to `mod_data/user.moonraker.conf`, restarts Moonraker (which downloads the clone), then runs `ENABLE_PLUGIN`. Klipper restarts. | `DISABLE_PLUGIN` (runs its uninstall), removes the section, restarts Moonraker and deletes the clone. |
 | FLSun T1 | Turns it on in FLSUN_Updater, which installs it in the background. Needs an FLSUN_Updater that lists it. | Turns it off in FLSUN_Updater, which uninstalls it and deletes the clone. |
 | Snapmaker U1 | The Update plugins action downloads it into `/home/lava/printer_data/<name>` and runs its install script. Only plugins on the action's install list. | The same action runs its `uninstall.sh` and deletes the folder. Only plugins on that list. |
-| Kiln OS | Shows how to install it over SSH: Kiln needs the clone made by hand. | (installed by hand: not listed) |
+| Kiln OS | Not offered: Kiln installs and updates printer plugins itself (Settings > Printer > Plugins on its screen). Community lists only HelixScreen plugins there. | (not listed) |
 
 What this tab installed is kept in Moonraker's database (namespace `helix_plugin_manager`, key `installed`). Plugins installed before this tab existed count as installed some other way. A plugin's own settings in `printer_data` stay when it is removed.
 

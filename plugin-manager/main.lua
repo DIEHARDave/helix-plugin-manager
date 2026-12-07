@@ -1590,58 +1590,62 @@ load_comm = function(do_refresh)
     local waiting = backend == paxx and (upd_job.running or my_update ~= nil)
     local rows, dirty = {}, false
     for _, k in ipairs(KNOWN) do
-        local kind = kind_of(k)
-        local r = {k = k, id = k.id, kind = kind, title = k.title or k.id,
-                   mine = records[k.id] ~= nil, can = false}
-        local known_state = true
-        if kind == "screen" then
-            r.present = folders[k.id] ~= nil
-            r.state = "Installed"
-        else
-            r.name = printer_name(k)
-            local st = r.name and pset and pset[r.name]
-            r.present = st ~= nil and st ~= false
-            r.state = st and INST_TEXT[st] or "Installed"
-            known_state = pset ~= nil
-        end
-        if r.present then
-            -- Installed another way: managed where it was installed.
-            if r.mine then rows[k.id] = r end
-        else
-            if r.mine and known_state and not waiting then
-                records[k.id] = nil
-                r.mine = false
-                dirty = true
-            end
-            r.state = "Install"
-            if r.mine and waiting then
-                r.state = "Installing..."
-                r.why = "still installing; the output is in Updates"
-            elseif kind == "screen" then
-                comm_status:set("Checking " .. tostring(k.repo) .. "...")
-                local tag, err = gh_latest_tag(k.repo)
-                if tag then
-                    r.latest = tag
-                    r.can = true
-                else
-                    r.gh_err = err
-                    r.state = gh_err_state(err)
-                end
-            elseif on_kiln or not backend then
-                r.can = true  -- the dialog says how
-            elseif not known_state then
-                r.state = "?"
-                r.why = tostring(perr)
-            elseif not r.name then
-                r.state = "Not here"
-                r.why = r.title .. " has no install for " .. backend.label
-            elseif offered and not offered[r.name] then
-                r.state = "Not listed"
-                r.why = "this FLSUN_Updater doesn't list " .. r.name .. ": update FLSUN_Updater"
+        -- Kiln OS installs and updates printer plugins itself (its plugin
+        -- system): only HelixScreen plugins are offered there.
+        if not (on_kiln and kind_of(k) == "printer") then
+            local kind = kind_of(k)
+            local r = {k = k, id = k.id, kind = kind, title = k.title or k.id,
+                       mine = records[k.id] ~= nil, can = false}
+            local known_state = true
+            if kind == "screen" then
+                r.present = folders[k.id] ~= nil
+                r.state = "Installed"
             else
-                r.can = true
+                r.name = printer_name(k)
+                local st = r.name and pset and pset[r.name]
+                r.present = st ~= nil and st ~= false
+                r.state = st and INST_TEXT[st] or "Installed"
+                known_state = pset ~= nil
             end
-            rows[k.id] = r
+            if r.present then
+                -- Installed another way: managed where it was installed.
+                if r.mine then rows[k.id] = r end
+            else
+                if r.mine and known_state and not waiting then
+                    records[k.id] = nil
+                    r.mine = false
+                    dirty = true
+                end
+                r.state = "Install"
+                if r.mine and waiting then
+                    r.state = "Installing..."
+                    r.why = "still installing; the output is in Updates"
+                elseif kind == "screen" then
+                    comm_status:set("Checking " .. tostring(k.repo) .. "...")
+                    local tag, err = gh_latest_tag(k.repo)
+                    if tag then
+                        r.latest = tag
+                        r.can = true
+                    else
+                        r.gh_err = err
+                        r.state = gh_err_state(err)
+                    end
+                elseif not backend then
+                    r.can = true  -- the dialog says how
+                elseif not known_state then
+                    r.state = "?"
+                    r.why = tostring(perr)
+                elseif not r.name then
+                    r.state = "Not here"
+                    r.why = r.title .. " has no install for " .. backend.label
+                elseif offered and not offered[r.name] then
+                    r.state = "Not listed"
+                    r.why = "this FLSUN_Updater doesn't list " .. r.name .. ": update FLSUN_Updater"
+                else
+                    r.can = true
+                end
+                rows[k.id] = r
+            end
         end
     end
     if dirty then save_records() end
@@ -1926,11 +1930,8 @@ local function ask_comm_install(r)
         })
         return
     end
-    if on_kiln or not backend then
-        local folder = type(k.printer) == "table" and k.printer.kiln
-        helix.ui.toast(r.title .. ": install it over SSH: clone github.com/" .. k.repo
-            .. (folder and (" into /data/ad5x/plugins/" .. folder .. ", then run ENABLE_PLUGIN NAME="
-                .. folder .. " ROOT=1") or ""), "info")
+    if not backend then
+        helix.ui.toast(r.title .. ": install it on the printer: see github.com/" .. k.repo, "info")
         return
     end
     local how
