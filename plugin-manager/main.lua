@@ -731,7 +731,7 @@ load_updates = function()
         end
     end
     -- A HelixScreen plugin is listed once, in the HelixScreen tab.
-    for name in pairs(screen_entries(cands)) do found[name] = nil end
+    for name in pairs(screen_entries(cands, true)) do found[name] = nil end
     updates = found
     upd_job = type(res.job) == "table" and res.job or {}
     upd_ready = res.ready == true
@@ -1237,8 +1237,8 @@ end
 -- kept until Refresh, a reconnect or a HelixScreen-tab load.
 local screen_cache = nil
 
--- keep_printer: leave out printer plugins (the Software tab, where they are
--- turned on and off, lists them too).
+-- keep_printer: leave out printer plugins: the Software tab lists them, and
+-- the HelixScreen tab doesn't (one row per plugin).
 screen_entries = function(cands, keep_printer)
     local set = {}
     if not screen_cache then screen_cache = read_screen_plugins() end
@@ -1338,6 +1338,11 @@ local function load_screen(do_refresh)
     local rows = {}
     for id, s in pairs(found) do rows[id] = s end
     gh_fill(rows, cands)
+    -- One row per plugin: a printer plugin's screen part updates with the
+    -- printer plugin, which Software lists, so it isn't listed here too.
+    for id, s in pairs(rows) do
+        if not s.missing and printer_names(id) then rows[id] = nil end
+    end
     scr_loading = false
     screen = rows
     local n, total, more = render_screen()
