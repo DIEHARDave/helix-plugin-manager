@@ -66,6 +66,12 @@ local NAME_PATTERN = "^[%w][%w_%.%-]*$"
 local NAME_MAX = 64
 local POLL_MS = 3000
 
+-- "v0.2.1-0" -> "v0.2.1"; "v0.2.1-3" stays (commits past the tag)
+local function short_version(v)
+    v = tostring(v or "")
+    return (v:gsub("%-0$", ""))
+end
+
 local status_subject = helix.subject.string("status", "Reading the plugin list...")
 -- Every status line also goes to the log, so a failure shows there too.
 local status = {}
@@ -77,11 +83,12 @@ local hint = helix.subject.string("hint", "")
 local tile_line = helix.subject.string("tile_line", "-")
 -- The home tile: waiting HelixScreen plugin updates first, else how many
 -- plugins are on.
-local tile_counts = {on = 0, total = 0, updates = 0}
+local tile_counts = {on = 0, total = 0, updates = 0, sw_updates = 0}
 local function set_tile()
     local c = tile_counts
-    if c.updates > 0 then
-        tile_line:set(c.updates == 1 and "1 update" or string.format("%d updates", c.updates))
+    local n = c.updates + c.sw_updates
+    if n > 0 then
+        tile_line:set(n == 1 and "1 update" or string.format("%d updates", n))
     elseif c.total > 0 then
         tile_line:set(string.format("%d of %d on", c.on, c.total))
     else
@@ -98,6 +105,9 @@ local has_u1_tab = helix.subject.int("has_u1_tab", 0)
 -- opens on the HelixScreen tab and has no Software tab.
 local has_tab0 = helix.subject.int("has_tab0", 1)
 local tab0_label = helix.subject.string("tab0_label", "Software")
+-- Software tab (Zmod, FLSUN_Updater): plugins with an update in Moonraker's
+-- update manager; the Update all button shows while there are any.
+local sw_updates = helix.subject.int("sw_updates", 0)
 local screen_tab_label = helix.subject.string("screen_tab_label", "HelixScreen")
 local scr_status = helix.subject.string("scr_status", "")
 local scr_hint = helix.subject.string("scr_hint",
@@ -123,6 +133,7 @@ local updates = {}   -- U1: name -> {name, title, installed, latest, update}
 local upd_job = {}   -- U1: the last plugin update (server.paxx_settings.updates job)
 local upd_ready = false
 local my_update = nil  -- U1: the update this screen started: {name=, started_after=}
+local choose_mode = nil  -- what the options overlay shows: "paxx" (a U1 setting) or "sw" (update or switch)
 
 local function protected(name)
     return PROTECTED[name:lower()] == true
@@ -391,13 +402,19 @@ end
 
 -- ---------- the list ----------
 
-local function state_text(p)
-    if busy == p.name then return "Working..." end
+local function base_state(p)
     if backend and backend.state then return backend.state(p) end
     if p.name == SELF and p.enabled and p.installed then return "On (this screen)" end
     if p.enabled and not p.installed then return "Installing..." end
     if not p.enabled and p.installed then return "Removing..." end
     return p.enabled and "On" or "Off"
+end
+
+local function state_text(p)
+    if busy == p.name then return p.updating and "Updating..." or "Working..." end
+    local st = base_state(p)
+    if p.update then st = st .. ", update" end
+    return st
 end
 
 local function pending()
@@ -424,12 +441,17 @@ local function render()
         rows[#rows + 1] = {key = name, p.title, state_text(p), p.info or ""}
     end
     list:set_rows(rows)
-    local on, total = 0, 0
+    local on, total, upd = 0, 0, 0
     for _, p in pairs(plugins) do
         total = total + 1
         if p.enabled then on = on + 1 end
+        if p.update and backend and backend.visible(p) then upd = upd + 1 end
     end
-    tile_counts.on, tile_counts.total = on, total
+    tile_counts.on, tile_counts.total, tile_counts.sw_updates = on, total, upd
+    sw_updates:set(upd)
+    if backend ~= paxx then
+        tab0_label:set(upd > 0 and string.format("Software (%d)", upd) or "Software")
+    end
     set_tile()
     return on, total
 end
@@ -438,6 +460,41 @@ local load
 local load_updates
 local load_comm  -- the Community tab (defined below)
 local screen_entries  -- update entries the HelixScreen tab lists (defined below)
+
+-- Moonraker's update manager for the Software tab's plugins (Zmod,
+-- FLSUN_Updater): each plugin's entry (its [update_manager] section) gets
+-- p.update = {entry, from, to} when a newer version is out, or p.upd_note
+-- when its clone can't update (local changes, invalid). refresh: ask GitHub
+-- again, one entry at a time (a full refresh is slow and counts against
+-- GitHub's rate limit). Returns Moonraker's busy flag.
+local function fill_updates(found, refresh)
+    if backend ~= zmod and backend ~= flsun then return false end
+    if refresh then
+        for _, p in pairs(found) do
+            local entry = p.entry or p.name
+            status:set("Checking " .. entry .. "...")
+            local ok, err = rpc("machine.update.refresh", {name = entry})
+            if not ok then helix.log.info("refresh " .. entry .. ": " .. tostring(err)) end
+        end
+    end
+    local st = rpc("machine.update.status")
+    local info = st and st.version_info or {}
+    for _, p in pairs(found) do
+        local entry = p.entry or p.name
+        local v = info[entry]
+        p.update, p.upd_note = nil, nil
+        if type(v) == "table" and v.configured_type == "git_repo" then
+            p.entry = entry
+            if v.is_dirty or v.is_valid == false or v.corrupt then
+                p.upd_note = v.is_dirty and "local changes" or "invalid clone"
+            elseif v.version ~= v.remote_version and v.remote_version ~= "?"
+                    and (tonumber(v.commits_behind_count) or #(v.commits_behind or {})) > 0 then
+                p.update = {entry = entry, from = short_version(v.version), to = short_version(v.remote_version)}
+            end
+        end
+    end
+    return st and st.busy == true
+end
 
 local function update_poll()
     -- FLSUN_Updater works in the background: follow it while the page is open.
@@ -455,7 +512,7 @@ local function update_poll()
     end
 end
 
-load = function()
+load = function(refresh)
     if loading then return end
     if not helix.printer.get("connected") then
         status:set("Not connected to Moonraker")
@@ -525,12 +582,19 @@ load = function()
             if name and name ~= SELF and entry ~= SELF then found[name] = nil end
         end
     end
+    local upd_busy = fill_updates(found, refresh)
     loading = false
     plugins = found
     local on, total = render()
-    status:set(string.format("%s: %d %s, %d on%s", backend.label, total,
+    local n = sw_updates:get()
+    status:set(string.format("%s: %d %s, %d on%s%s%s", backend.label, total,
                              backend == paxx and "settings" or "plugins", on,
-                             pending() and ", changes in progress" or ""))
+                             n > 0 and string.format(", %d %s", n, n == 1 and "update" or "updates") or "",
+                             pending() and ", changes in progress" or "",
+                             upd_busy and "; the update manager is busy" or ""))
+    if backend ~= paxx then
+        hint:set(n > 0 and (backend.hint .. " A plugin with an update: tap it to update it.") or backend.hint)
+    end
     update_poll()
 end
 
@@ -593,6 +657,15 @@ function ask_toggle(name)
         open_chooser(p)
         return
     end
+    if p.update then
+        open_sw_chooser(p)
+        return
+    end
+    ask_switch(p)
+end
+
+function ask_switch(p)
+    local name = p.name
     local enable = not p.enabled
     if name == SELF and not enable then
         helix.ui.toast("This is the Printer Plugins screen itself: turn it off in the web UI's PLUGINS window", "warning")
@@ -623,6 +696,7 @@ local options = helix.ui.table("options", {
 })
 
 function open_chooser(p)
+    choose_mode = "paxx"
     choosing = p.name
     choose_title:set(p.title)
     choose_text:set(p.description ~= "" and p.description or "Pick an option.")
@@ -643,6 +717,11 @@ end
 function ask_option(value)
     local p = choosing and plugins[choosing]
     if chooser then chooser.close() end
+    if choose_mode == "sw" then
+        if not p or backend == paxx then return end
+        if value == "update" then ask_sw_update(p.name) else ask_switch(p) end
+        return
+    end
     if not p or backend ~= paxx or protected(p.name) then return end
     local opt = nil
     for _, o in ipairs(p.options) do
@@ -2124,6 +2203,125 @@ function ask_screen_update(id)
     })
 end
 
+-- ---------- Software tab: plugin updates (Zmod, FLSUN_Updater) ----------
+--
+-- Moonraker's update manager updates the plugin's clone (machine.update.
+-- upgrade). On the FLSun T1, FLSUN_Updater sets the plugin up again after
+-- an update; on Zmod a plugin whose install script must run again needs
+-- turning off and on (its notes say so).
+
+function open_sw_chooser(p)
+    choose_mode = "sw"
+    choosing = p.name
+    choose_title:set(p.title)
+    choose_text:set(p.update.from .. " installed, " .. p.update.to .. " available ("
+        .. p.update.entry .. " in the update manager).")
+    local rows = {{key = "update", "Update to " .. p.update.to, ""}}
+    if not (p.name == SELF and p.enabled) then
+        rows[#rows + 1] = {key = "switch", p.enabled and "Turn off" or "Turn on", p.enabled and "now on" or "now off"}
+    end
+    options:set_rows(rows)
+    if not (chooser and chooser.is_open()) then
+        chooser = helix.ui.overlay("plugin-manager__choose", {
+            on_close = function() chooser = nil end,
+        })
+    end
+end
+
+local function sw_refuse_reason()
+    if busy then return busy .. " is still working" end
+    local ps = helix.printer.get("print_state")
+    if ps == "printing" or ps == "paused" then return "Not while a print is running" end
+    local st = rpc("machine.update.status")
+    if st and st.busy then return "The update manager is busy" end
+    return nil
+end
+
+local function sw_update_msg(list)
+    local after = backend == zmod
+        and "If a plugin's notes ask for it, turn it off and on again afterwards so Zmod runs its install script."
+        or "FLSUN_Updater sets each plugin up again afterwards; that may restart Klipper or Moonraker."
+    return "Moonraker's update manager updates " .. list .. ". " .. after
+end
+
+-- Updates the plugins named, one after the other; returns how many failed.
+local function sw_run(names)
+    local failed = 0
+    for _, name in ipairs(names) do
+        local p = plugins[name]
+        if p and p.update then
+            busy, p.updating = name, true
+            render()
+            status:set("Updating " .. p.title .. " to " .. p.update.to .. "...")
+            local ok, err = rpc("machine.update.upgrade", {name = p.update.entry})
+            busy, p.updating = nil, nil
+            if not ok then
+                failed = failed + 1
+                helix.ui.toast(p.title .. ": " .. tostring(err), "error")
+            end
+        end
+    end
+    -- A plugin's screen part (a link into its clone) changed: have the
+    -- screen read the plugin folders again.
+    resync_screen()
+    screen_cache = nil
+    return failed
+end
+
+function ask_sw_update(name)
+    local p = plugins[name]
+    if not p or not p.update then return end
+    local why = sw_refuse_reason()
+    if why then
+        helix.ui.toast(why, "warning")
+        return
+    end
+    helix.ui.confirm("Update " .. p.title .. "?",
+        sw_update_msg(p.update.entry .. " from " .. p.update.from .. " to " .. p.update.to), {
+        severity = "info",
+        confirm_text = "Update",
+        on_confirm = function()
+            if sw_run({name}) == 0 then
+                helix.ui.toast(p.title .. " updated to " .. p.update.to, "success")
+            end
+            load()
+        end,
+    })
+end
+
+local function ask_sw_update_all()
+    local names, titles = {}, {}
+    for name, p in pairs(plugins) do
+        if p.update and backend and backend.visible(p) then
+            names[#names + 1] = name
+            titles[#titles + 1] = p.title
+        end
+    end
+    if #names == 0 then
+        helix.ui.toast("No plugin updates", "info")
+        return
+    end
+    local why = sw_refuse_reason()
+    if why then
+        helix.ui.toast(why, "warning")
+        return
+    end
+    table.sort(names)
+    table.sort(titles)
+    helix.ui.confirm("Update " .. #names .. (#names == 1 and " plugin?" or " plugins?"),
+        sw_update_msg(table.concat(titles, ", ")), {
+        severity = "info",
+        confirm_text = "Update all",
+        on_confirm = function()
+            local failed = sw_run(names)
+            if failed == 0 then
+                helix.ui.toast(#names == 1 and "1 plugin updated" or (#names .. " plugins updated"), "success")
+            end
+            load()
+        end,
+    })
+end
+
 -- ---------- scheduled update checks ----------
 --
 -- While the screen runs, the HelixScreen plugins are checked a few minutes
@@ -2274,7 +2472,12 @@ helix.ui.on("refresh", function()
         load_updates()
     else
         screen_cache = nil
-        load()
+        if backend == zmod or backend == flsun then
+            status:set("Checking for updates...")
+            load(true)
+        else
+            load()
+        end
     end
 end)
 helix.ui.on("tab_screen", function()
@@ -2301,6 +2504,7 @@ helix.ui.on("tab_updates", function()
     load_updates()
 end)
 helix.ui.on("update_all", function() ask_update_all() end)
+helix.ui.on("sw_update_all", function() ask_sw_update_all() end)
 
 helix.ui.on("toggle_ghzserg", function()
     if backend ~= zmod then return end

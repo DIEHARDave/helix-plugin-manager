@@ -118,6 +118,15 @@ Every folder in `config/helixscreen/plugins` is listed. A plugin copied in by ha
 
 On Zmod and the FLSun T1 the first tab is **Software**: the printer's plugins. HelixScreen plugins are managed here, not as printer plugins: one that still has its own update entry from an old git-clone install is listed only in the HelixScreen tab, not in Software. This plugin is in both, so it can be turned off in Software.
 
+### Software tab: updates (Zmod, FLSun T1)
+
+The Software tab also shows which printer plugins have an update in Moonraker's update manager: their state reads **On, update**, the tab says **Software (n)** and the home tile counts them. Tap one to pick **Update to vX.Y.Z** or to turn it off or on; **Update all** updates every listed plugin with an update, one after the other. **Refresh** asks GitHub again, one entry at a time.
+
+- Entries on the stable channel offer an update only when a new release tag is out, not for every commit.
+- No updates during a print or while the update manager is busy. A clone with local changes is not updated from here: use the web UI.
+- On Zmod, a plugin whose install script must run again after an update needs turning off and on (its notes say when). On the T1, FLSUN_Updater sets it up again by itself.
+- Only the plugins listed in Software: Klipper, Moonraker, the web UIs and HelixScreen itself are never updated from here.
+
 ### Community tab
 
 Every printer gets a **Community** tab, the last one: the catalog in [`known_plugins.lua`](plugin-manager/known_plugins.lua). It lists the plugins that aren't installed, with **Install**, and the ones installed from this tab, with **Remove**. A plugin installed some other way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) isn't listed there: remove it the way it was installed (on Zmod `DISABLE_PLUGIN`, on the T1 FLSUN_Updater's PLUGINS window, on the U1 its `uninstall.sh`).
