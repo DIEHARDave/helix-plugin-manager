@@ -74,7 +74,7 @@ REPO_RE = re.compile(r"^REPO=([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\s*$", re.M)
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 TITLES = {
     "lanetag-klipper": "LaneTag for Klipper",
-    "lanetag-helixscreen": "LaneTag for HelixScreen",
+    "printwarden-klipper": "PrintWarden",
     "helix-plugin-manager": "Printer Plugins",
 }
 LATEST_TTL = 1800  # seconds a GitHub "latest release" answer is kept

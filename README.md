@@ -116,7 +116,7 @@ An update entry wins over GitHub releases: a plugin installed as a git clone kee
 
 A plugin copied in by hand whose manifest names no repository has no update source and says so.
 
-On Zmod and the FLSun T1 the first tab is **Software**: the printer's plugins. A HelixScreen plugin's own update entry (such as `lanetag-helixscreen`) is listed only in the HelixScreen tab, not in Software. This plugin is in both, so it can be turned off in Software.
+On Zmod and the FLSun T1 the first tab is **Software**: the printer's plugins. HelixScreen plugins are managed here, not as printer plugins: one that still has its own update entry from an old git-clone install is listed only in the HelixScreen tab, not in Software. This plugin is in both, so it can be turned off in Software.
 
 ### Community tab
 

@@ -48,7 +48,7 @@
 -- To add a plugin, open a pull request that adds a line here.
 
 return {
-    {kind = "screen", id = "lanetag", entry = "lanetag-helixscreen", repo = "DIEHARDave/lanetag-helixscreen",
+    {kind = "screen", id = "lanetag", repo = "DIEHARDave/lanetag-helixscreen",
      path = "lanetag", title = "LaneTag",
      about = "Spool tags on the screen: reads, writes and assigns NFC spool tags. Needs LaneTag for Klipper on the printer or a LaneTag Station Wi-Fi."},
     {kind = "screen", id = "plugin-manager", entry = "helix-plugin-manager", repo = "DIEHARDave/helix-plugin-manager",
