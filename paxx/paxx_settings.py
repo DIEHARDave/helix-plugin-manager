@@ -63,6 +63,9 @@ PRINTER_DATA = "/home/lava/printer_data"
 UPDATE_SCRIPTS = ("snapmaker_u1/update.sh", "paxx/update.sh")
 UPD_ACTION = "helix-plugin-update"
 UPD_REQUEST = "/tmp/helix_plugin_update.request"
+# Plugins the helix-plugin-update action can install when they are not on
+# the printer yet (its runner holds the same list, with the download).
+INSTALLABLE = ("printwarden-klipper",)
 UPD_DIR = "/run/helix-plugin-update"
 STAMP = ".installed_version"
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
@@ -399,7 +402,7 @@ class PaxxSettings:
         if channel not in ("release", "main"):
             raise self.server.error("Unknown channel %s" % channel, 400)
         names = [p["name"] for p in self._plugins()]
-        if name != "all" and name not in names:
+        if name != "all" and name not in names and name not in INSTALLABLE:
             raise self.server.error("No plugin %s with an update.sh" % name,
                                     404)
         if self._update_job().get("running"):

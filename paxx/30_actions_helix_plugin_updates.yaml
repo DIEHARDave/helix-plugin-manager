@@ -10,6 +10,10 @@
 # writes /tmp/helix_plugin_update.request ("<name|all> <release|main>")
 # first, to pick one plugin or the main channel.
 #
+# A plugin the screen's catalog offers can also be installed when it is not
+# there yet: only the names in the case list in the runner below (each with
+# its GitHub repository and update script), never one named by the request.
+#
 # The updates run detached, in their own session, because an install
 # script may restart Firmware Config (whose child this action is), Moonraker
 # or Klipper. Progress goes to /run/helix-plugin-update/ (root-owned):
@@ -94,8 +98,21 @@ actions:
               done
             done
             if [ "$found" = 0 ]; then
-              echo "ERROR: no plugin $name with an update.sh in $DATA"
-              rc=1
+              # First install, for the plugins the screen's catalog offers:
+              # their update.sh downloads the plugin into $DATA/<name>.
+              src=""
+              case "$name" in
+                printwarden-klipper) src=DIEHARDave/printwarden-klipper/main/snapmaker_u1/update.sh ;;
+              esac
+              if [ -n "$src" ]; then
+                echo "=== $name (install) ==="
+                curl -fsSL "https://raw.githubusercontent.com/$src" -o "$RUN/install.sh" \
+                  && REPO_DIR="$DATA/$name" bash "$RUN/install.sh" "$channel" || rc=1
+                rm -f "$RUN/install.sh"
+              else
+                echo "ERROR: no plugin $name with an update.sh in $DATA"
+                rc=1
+              fi
             fi
             printf '{"name": "%s", "channel": "%s", "pid": %d, "started": %d, "rc": %d, "ended": %d}\n' \
               "$name" "$channel" $$ "$started" "$rc" "$(date +%s)" > "$RUN/state.json"

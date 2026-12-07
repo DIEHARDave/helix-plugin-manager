@@ -14,6 +14,19 @@
 --   path   the plugin's folder in that repository (default: id)
 --   title  the name shown before the plugin is installed
 --   about  one line for the Install dialog: what it does and what it needs
+--   printer  only for a printer plugin that brings its HelixScreen part
+--          with it: Install installs the printer plugin (and its Software
+--          Updates entry) instead of copying the screen files from GitHub.
+--          Its name on each printer: zmod = the plugin folder in
+--          mod_data/plugins (ENABLE_PLUGIN NAME=), flsun = the FLSUN_Updater
+--          registry name, u1 = the folder in /home/lava/printer_data (the
+--          name must also be on the install list of the Snapmaker U1
+--          action, paxx/30_actions_helix_plugin_updates.yaml, and in
+--          INSTALLABLE in paxx/paxx_settings.py), kiln = the folder in
+--          /data/ad5x/plugins (Kiln OS: install instructions only).
+--
+-- A printer plugin stays in the Software tab too, where it is turned on
+-- and off.
 --
 -- To add a plugin, open a pull request that adds a line here.
 
@@ -24,4 +37,9 @@ return {
     {id = "plugin-manager", entry = "helix-plugin-manager", repo = "DIEHARDave/helix-plugin-manager",
      path = "plugin-manager", title = "Printer Plugins",
      about = "Turns the printer's plugins on or off and updates HelixScreen plugins."},
+    {id = "printwarden", entry = "printwarden", repo = "DIEHARDave/printwarden-klipper",
+     path = "helixscreen/printwarden", title = "PrintWarden",
+     about = "PrintWarden's failure alerts and bed check on this screen. Installs the PrintWarden printer plugin, which needs a PrintWarden server on your network.",
+     printer = {zmod = "printwarden", flsun = "printwarden-klipper", u1 = "printwarden-klipper",
+                kiln = "printwarden"}},
 }
