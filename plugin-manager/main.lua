@@ -1776,6 +1776,14 @@ local function comm_install(id, also)
             end
         end
     end
+    -- A printer plugin whose own installer also installs its screen plugins
+    -- skips them when config/helixscreen/<id>.screen-offered exists: the
+    -- Install dialog already asked about them.
+    if r.kind == "printer" and r.k.with then
+        local ok, merr = helix.moonraker.upload("config", "helixscreen/" .. id .. ".screen-offered",
+            "Printer Plugins asked about the screen plugins.\n")
+        if not ok then helix.log.info("screen-offered " .. id .. ": " .. tostring(merr)) end
+    end
     local progress = function(t) comm_status:set(r.title .. ": " .. t) end
     local done, err
     if r.kind == "screen" then

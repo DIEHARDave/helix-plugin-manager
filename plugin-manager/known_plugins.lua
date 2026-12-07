@@ -38,7 +38,10 @@
 --          plugin with no release yet)
 --   with   kind "printer" only: ids of "screen" entries that Install offers
 --          to install too. They stay separate plugins: each is listed,
---          updated and removed on its own.
+--          updated and removed on its own. Before installing, this writes
+--          config/helixscreen/<id>.screen-offered: a printer installer that
+--          also installs the screen plugins (LaneTag for Klipper's does)
+--          skips them when that file is there.
 --
 -- Install and Remove are on the Community tab. Remove is offered only for
 -- plugins installed there; a plugin installed another way isn't listed.
