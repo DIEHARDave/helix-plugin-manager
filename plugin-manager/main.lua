@@ -1667,10 +1667,10 @@ local function screen_install(r, progress)
     return "installed; turn it on in Settings > Plugins. It updates in the HelixScreen tab"
 end
 
-local function zmod_section(name, repo)
+local function zmod_section(name, repo, chan)
     return "[update_manager " .. name .. "]\n"
         .. "type: git_repo\n"
-        .. "channel: stable\n"
+        .. "channel: " .. (chan or "stable") .. "\n"
         .. "path: /root/printer_data/config/mod_data/plugins/" .. name .. "\n"
         .. "origin: https://github.com/" .. repo .. ".git\n"
         .. "is_system_service: False\n"
@@ -1696,7 +1696,7 @@ local function zmod_install(r, progress)
     if not text:find("[update_manager " .. name .. "]", 1, true) then
         if text ~= "" and text:sub(-1) ~= "\n" then text = text .. "\n" end
         if text ~= "" then text = text .. "\n" end
-        text = text .. zmod_section(name, repo)
+        text = text .. zmod_section(name, repo, r.k.channel)
         local ok, err = helix.moonraker.upload("config", ZMOD_USER_CONF, text)
         if not ok then return nil, "writing " .. ZMOD_USER_CONF .. ": " .. tostring(err) end
     end
