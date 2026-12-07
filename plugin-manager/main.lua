@@ -66,6 +66,13 @@ local NAME_PATTERN = "^[%w][%w_%.%-]*$"
 local NAME_MAX = 64
 local POLL_MS = 3000
 
+-- A print is running (or paused). Checked before every dialog AND again when
+-- the action runs: a dialog may sit open while a print starts.
+local function print_running()
+    local ps = helix.printer.get("print_state")
+    return ps == "printing" or ps == "paused"
+end
+
 -- "v0.2.1-0" -> "v0.2.1"; "v0.2.1-3" stays (commits past the tag)
 local function short_version(v)
     v = tostring(v or "")
@@ -620,6 +627,10 @@ end
 local function switch(name, enable)
     -- last check before sending
     if protected(name) or not backend or (name == SELF and not enable) then return end
+    if backend.restarts_klipper and print_running() then
+        helix.ui.toast("Not done: a print started. The change restarts Klipper.", "warning")
+        return
+    end
     busy = name
     render()
     if backend == paxx then
@@ -863,6 +874,10 @@ local function upd_refuse_reason()
 end
 
 local function run_update(name, title)
+    if print_running() then
+        helix.ui.toast(title .. ": not updated, a print started", "warning")
+        return
+    end
     local res, err = rpc("server.paxx_settings.update", {name = name, channel = channel()})
     if not res then
         helix.ui.toast(title .. ": " .. tostring(err), "error")
@@ -1507,6 +1522,10 @@ local function screen_update(id)
     if not s then return end
     if backend == paxx then
         run_update(s.entry, s.title)
+        return
+    end
+    if print_running() then
+        helix.ui.toast(s.title .. ": not updated, a print started", "warning")
         return
     end
     scr_busy = s.entry
@@ -2249,6 +2268,12 @@ local function sw_run(names)
     local failed = 0
     for _, name in ipairs(names) do
         local p = plugins[name]
+        if print_running() then
+            -- the rest waits for the print
+            helix.ui.toast("Updates stopped: a print started", "warning")
+            failed = failed + 1
+            break
+        end
         if p and p.update then
             busy, p.updating = name, true
             render()
@@ -2283,6 +2308,10 @@ local function offer_klipper_restart(what)
         severity = "info",
         confirm_text = "Restart",
         on_confirm = function()
+            if print_running() then
+                helix.ui.toast("Not restarted: a print started", "warning")
+                return
+            end
             local ok, err = helix.gcode("RESTART")
             if not ok then helix.ui.toast("RESTART: " .. tostring(err), "error") end
         end,
