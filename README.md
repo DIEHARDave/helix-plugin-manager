@@ -129,7 +129,7 @@ The Software tab also shows which printer plugins have an update in Moonraker's 
 
 ### Community tab
 
-Every printer gets a **Community** tab, the last one: the catalog in [`known_plugins.lua`](plugin-manager/known_plugins.lua). It lists the plugins that aren't installed, with **Install**, and the ones installed from this tab, with **Remove**. A plugin installed some other way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) isn't listed there: remove it the way it was installed (on Zmod `DISABLE_PLUGIN`, on the T1 FLSUN_Updater's PLUGINS window, on the U1 its `uninstall.sh`).
+Every printer gets a **Community** tab, the last one: the catalog in [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)). It lists the plugins that aren't installed, with **Install**, and the ones installed from this tab, with **Remove**. A plugin installed some other way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) isn't listed there: remove it the way it was installed (on Zmod `DISABLE_PLUGIN`, on the T1 FLSUN_Updater's PLUGINS window, on the U1 its `uninstall.sh`).
 
 Once installed, a plugin is listed, turned on and off and updated in its own tab, by its kind:
 
@@ -140,6 +140,7 @@ Once installed, a plugin is listed, turned on and off and updated in its own tab
 |---|---|---|
 | [LaneTag](https://github.com/DIEHARDave/lanetag-helixscreen) (`lanetag-helixscreen`) | HelixScreen | Spool tags on the screen: reads, writes and assigns NFC spool tags. Needs LaneTag for Klipper on the printer or a LaneTag Station Wi-Fi. |
 | [LaneTag for Klipper](https://github.com/DIEHARDave/lanetag-klipper) (`lanetag-klipper`) | Printer | NFC/RFID spool tags on the printer, from a USB reader or a LaneTag Station Wi-Fi. Install offers LaneTag (HelixScreen) with it. |
+| [Printer Statistics](https://github.com/DIEHARDave/helix-printer-stats) (`helix-printer-stats`) | HelixScreen | Print hours, filament used, success rate, top colors and materials, records, milestones and cost, from the printer's print history. |
 
 **Installed together, kept apart.** A printer entry can name HelixScreen plugins that go with it (`with`). Install then offers them too. They stay separate plugins: each is listed in its own tab, updated on its own, and removed on its own.
 
@@ -162,9 +163,40 @@ The simplest way: publish GitHub releases, and add an `updates` block to the plu
 
 `repo` is the GitHub repository. `path` is the plugin's folder in it, the one holding `manifest.json` (default: the plugin id; `""` for the repository's top level). The release tag should match the manifest's `version` (`v1.2.0` and `1.2.0` both match). Copy the plugin folder onto a printer once, and from then on the HelixScreen tab updates it.
 
-To be listed in the Community tab, open a pull request that adds a line to [`plugin-manager/known_plugins.lua`](plugin-manager/known_plugins.lua) with its `kind`, `id`, `repo`, `path`, `title` and `about` (one line for the Install dialog), and a row to the table above. A printer plugin (`kind = "printer"`) also gives `printer`, its name on each printer, and `with` for HelixScreen plugins to offer with it (see the comments in the file). On the U1 its name must also go on the install list in `paxx/30_actions_helix_plugin_updates.yaml` and `INSTALLABLE` in `paxx/paxx_settings.py`, and its `snapmaker_u1/update.sh` must honor `REPO_DIR` for a first install. Each entry is reviewed: installing a printer plugin runs its install script as root.
+To be listed in the Community tab, open a pull request that adds an entry to [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)) and a row to the table above. On the U1 its name must also go on the install list in `paxx/30_actions_helix_plugin_updates.yaml` and `INSTALLABLE` in `paxx/paxx_settings.py`, and its `snapmaker_u1/update.sh` must honor `REPO_DIR` for a first install. Each entry is reviewed: installing a printer plugin runs its install script as root.
 
-A plugin installed as a git clone with an update entry is matched to its entry in this order: the manifest's `updates.entry` (or `updates.repo`), then `known_plugins.lua` (`entry`, `repo`), then the name (`<id>`, `<id>-helixscreen`, `helixscreen-<id>`, `helix-<id>`, `<id>-helix`). On the U1, `entry` is the folder in `/home/lava/printer_data` that holds `snapmaker_u1/update.sh` or `paxx/update.sh`; that script sets `REPO=<owner>/<repo>` on a line of its own (`paxx/update.sh` here is a template).
+A plugin installed as a git clone with an update entry is matched to its entry in this order: the manifest's `updates.entry` (or `updates.repo`), then the catalog (`entry`, `repo`), then the name (`<id>`, `<id>-helixscreen`, `helixscreen-<id>`, `helix-<id>`, `<id>-helix`). On the U1, `entry` is the folder in `/home/lava/printer_data` that holds `snapmaker_u1/update.sh` or `paxx/update.sh`; that script sets `REPO=<owner>/<repo>` on a line of its own (`paxx/update.sh` here is a template).
+
+#### The catalog
+
+[`catalog.json`](catalog.json) is the catalog. Printer Plugins downloads it from the `main` branch, so **a plugin added there shows on every screen without a new Printer Plugins release**. It is read when the Community or HelixScreen tab opens (once per start; **Refresh** reads it again) and at each scheduled update check. The last good copy is kept in Moonraker's database for the next start; with neither, the copy bundled with the plugin ([`plugin-manager/known_plugins.lua`](plugin-manager/known_plugins.lua), generated from `catalog.json`) is used. The Community tab's status line says when it isn't using GitHub's copy.
+
+After editing `catalog.json`, run `python tools/make_catalog.py`: it checks every entry and writes `known_plugins.lua`. Commit both.
+
+```json
+{"format": 1, "plugins": [
+  {"id": "my-plugin", "kind": "screen", "title": "My Plugin", "repo": "me/my-helix-plugin",
+   "path": "my-plugin", "about": "One line for the Install dialog."}
+]}
+```
+
+| Field | What it is |
+|---|---|
+| `id` | The plugin's folder in `config/helixscreen/plugins` (its manifest id). Required. |
+| `kind` | `"screen"` (default): a HelixScreen plugin only, listed in the HelixScreen tab once installed. `"printer"`: a printer plugin (Klipper/Moonraker side) that may bring a HelixScreen part; listed in Software (Updates on the U1); needs `printer`. |
+| `repo` | The GitHub repository, `owner/name`: where a plugin without an update entry is installed and updated from (its latest release), and matched against update entries. Required. |
+| `path` | The plugin's folder in that repository (default: `id`). For kind `"printer"`, set only when the printer plugin brings its own HelixScreen part. |
+| `entry` | The update source's name: the Moonraker `[update_manager <entry>]` section of the plugin's clone, or on the U1 the folder in `/home/lava/printer_data` that has its `update.sh`. |
+| `title` | The name shown before the plugin is installed. |
+| `about` | One line for the Install dialog: what it does and what it needs. |
+| `printer` | Kind `"printer"` only: its name on each printer. `zmod` = the folder in `mod_data/plugins` (`ENABLE_PLUGIN NAME=`), `flsun` = the FLSUN_Updater registry name, `u1` = the folder in `/home/lava/printer_data` (also on the U1 action's install list and `INSTALLABLE` in `paxx/paxx_settings.py`), `kiln` = the folder in `/data/ad5x/plugins` (Kiln OS: install instructions only). |
+| `channel` | Kind `"printer"`, Zmod: the update entry's channel, `"stable"` (default: release tags) or `"dev"` (every commit on main). |
+| `community` | `false`: not offered on the Community tab (the entry still decides where the plugin is listed once installed). |
+| `with` | Kind `"printer"`: ids of `"screen"` entries that Install offers too. They stay separate plugins. Before installing, Printer Plugins writes `config/helixscreen/<id>.screen-offered`, so a printer installer that also installs the screen plugins skips them. |
+| `needs` | Features of Printer Plugins the entry needs. An older Printer Plugins that lacks one leaves the entry out instead of offering what it can't install. None are defined yet. |
+| `note` | A remark for people reading the file; Printer Plugins ignores it. |
+
+Printer Plugins checks every downloaded entry before using it: names that reach a G-code command or a file path must be plain names (letters, digits, `.`, `_`, `-`), and an entry with a `kind` this version doesn't know is left out. A change to the file's layout that older versions can't read gets a new `format` number; older versions then keep the copy they have.
 
 ### Install on the U1
 

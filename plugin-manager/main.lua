@@ -467,6 +467,7 @@ local load
 local load_updates
 local load_comm  -- the Community tab (defined below)
 local screen_entries  -- update entries the HelixScreen tab lists (defined below)
+local catalog_load_saved  -- the catalog kept in the database (defined below)
 
 -- Moonraker's update manager for the Software tab's plugins (Zmod,
 -- FLSUN_Updater): each plugin's entry (its [update_manager] section) gets
@@ -526,6 +527,7 @@ load = function(refresh)
         return
     end
     loading = true
+    if catalog_load_saved then catalog_load_saved() end
     local why = nil
     if not backend then
         local found
@@ -939,7 +941,7 @@ end
 -- folder by, in order:
 --   1. the plugin's own manifest.json: "updates": {"entry": "<name>",
 --      "repo": "<owner>/<repo>"} (HelixScreen skips keys it doesn't know);
---   2. known_plugins.lua (others add their plugin there by pull request);
+--   2. the catalog (catalog.json; others add their plugin there by pull request);
 --   3. the name: the same as the folder, or with "helix"/"helixscreen" added.
 -- A folder with no update entry updates from GitHub releases when its
 -- repository is known (next section); with neither, it shows its manifest
@@ -947,8 +949,11 @@ end
 -- plugin's screen part too (it updates with the printer plugin).
 
 local SCREEN_DIR = "helixscreen/plugins"
--- update entry / plugin folder name -> screen plugin id
+-- The catalog: catalog.json from GitHub, else the copy kept in Moonraker's
+-- database, else the one bundled with the plugin (see "the catalog from
+-- GitHub" below).
 local KNOWN = require("known_plugins")
+local catalog_from = "bundled"  -- "bundled", "saved" or "GitHub"
 
 local screen = {}         -- id -> {id, title, version, entry, installed, latest, state, can}
 
@@ -1036,8 +1041,8 @@ end
 -- ---------- screen plugins: GitHub releases ----------
 --
 -- A plugin with no update entry (copied in by hand, Kiln, or listed in
--- known_plugins.lua but not installed) whose GitHub repository is known
--- (manifest "updates": {"repo": ..., "path": ...} or known_plugins.lua)
+-- in the catalog but not installed) whose GitHub repository is known
+-- (manifest "updates": {"repo": ..., "path": ...} or the catalog)
 -- comes straight from that repository's latest release: the release's
 -- file list (git tree), each file of the plugin's folder from
 -- raw.githubusercontent.com, written into config/helixscreen/plugins/<id>
@@ -1170,6 +1175,169 @@ local function gh_err_text(err)
         return "allow Printer Plugins' http permission in Settings > Plugins to reach GitHub"
     end
     return tostring(err)
+end
+
+-- ---------- the catalog from GitHub ----------
+--
+-- catalog.json in this plugin's repository is the catalog. It is read from
+-- the main branch, so a plugin added there shows on every screen without a
+-- new release of Printer Plugins. It is read when the Community or
+-- HelixScreen tab loads (once per start; Refresh reads it again) and at
+-- each scheduled update check. The last good copy is kept in Moonraker's
+-- database for the next start; with neither, the bundled known_plugins.lua.
+-- Each entry is checked before it is used, by the rules
+-- tools/make_catalog.py applies: names that reach a G-code command or a
+-- path must be plain names. An entry this version can't handle (a kind it
+-- doesn't know, or one that "needs" a feature it lacks) is left out, so an
+-- older Printer Plugins never offers what it can't install.
+
+local CATALOG_URL = GH_RAW .. "DIEHARDave/helix-plugin-manager/main/catalog.json"
+local CATALOG_FORMAT = 1
+local CATALOG_MAX = 256 * 1024
+-- The feature names an entry's "needs" may list that this version has.
+local FEATURES = {}
+local catalog_read = false  -- GitHub asked since start (or since a Refresh)
+local catalog_saved = false -- the database copy looked at
+
+local function plain(v, max)
+    return type(v) == "string" and #v > 0 and #v <= max and not v:find("[\r\n]")
+end
+local function name_ok(v)
+    return type(v) == "string" and #v <= 64 and v:match("^[%w%._%-]+$") ~= nil
+end
+local function id_ok(v)
+    return type(v) == "string" and #v <= 32 and v:match("^[a-z][a-z0-9%-]+$") ~= nil
+end
+
+-- A checked copy of one entry, or nil and why it is left out.
+local function catalog_entry(e)
+    if type(e) ~= "table" then return nil, "not an object" end
+    if not id_ok(e.id) then return nil, "bad id" end
+    local kind = e.kind == nil and "screen" or e.kind
+    if kind ~= "screen" and kind ~= "printer" then
+        return nil, "kind " .. tostring(kind) .. " needs a newer Printer Plugins"
+    end
+    if e.needs ~= nil then
+        if type(e.needs) ~= "table" then return nil, "bad needs" end
+        for _, f in pairs(e.needs) do
+            if not FEATURES[f] then return nil, "needs " .. tostring(f) .. " (a newer Printer Plugins)" end
+        end
+    end
+    if not (type(e.repo) == "string" and #e.repo <= 128 and e.repo:match("^[%w%._%-]+/[%w%._%-]+$")) then
+        return nil, "bad repo"
+    end
+    local k = {id = e.id, kind = kind, repo = e.repo}
+    if e.title ~= nil then
+        if not plain(e.title, 64) then return nil, "bad title" end
+        k.title = e.title
+    end
+    if e.about ~= nil then
+        if not plain(e.about, 400) then return nil, "bad about" end
+        k.about = e.about
+    end
+    if e.path ~= nil then
+        local p = e.path
+        if not (type(p) == "string" and #p <= 128 and p:match("^[%w%._%-/]+$")) then return nil, "bad path" end
+        local segs = 0
+        for seg in (p .. "/"):gmatch("([^/]*)/") do
+            if seg == "" or seg == "." or seg == ".." then return nil, "bad path" end
+            segs = segs + 1
+        end
+        if segs == 0 then return nil, "bad path" end
+        k.path = p
+    end
+    if e.entry ~= nil then
+        if not name_ok(e.entry) then return nil, "bad entry" end
+        k.entry = e.entry
+    end
+    if e.printer ~= nil then
+        if kind ~= "printer" or type(e.printer) ~= "table" then return nil, "bad printer" end
+        k.printer = {}
+        for _, key in ipairs({"zmod", "flsun", "u1", "kiln"}) do
+            local v = e.printer[key]
+            if v ~= nil then
+                if not name_ok(v) then return nil, "bad printer." .. key end
+                k.printer[key] = v
+            end
+        end
+    elseif kind == "printer" then
+        return nil, "no printer names"
+    end
+    if e.with ~= nil then
+        if type(e.with) ~= "table" then return nil, "bad with" end
+        k.with = {}
+        for _, w in ipairs(e.with) do
+            if not id_ok(w) then return nil, "bad with" end
+            k.with[#k.with + 1] = w
+        end
+    end
+    if e.channel ~= nil then
+        if e.channel ~= "stable" and e.channel ~= "dev" then return nil, "bad channel" end
+        k.channel = e.channel
+    end
+    if e.community ~= nil then
+        if type(e.community) ~= "boolean" then return nil, "bad community" end
+        k.community = e.community
+    end
+    return k
+end
+
+-- A decoded catalog.json -> the list of usable entries, or nil and why.
+local function catalog_check(cat)
+    if type(cat) ~= "table" or cat.format ~= CATALOG_FORMAT or type(cat.plugins) ~= "table" then
+        return nil, "not a format " .. CATALOG_FORMAT .. " catalog"
+    end
+    local list, seen = {}, {}
+    for _, e in ipairs(cat.plugins) do
+        local k, why = catalog_entry(e)
+        if not k then
+            helix.log.info("catalog: left out " .. tostring(type(e) == "table" and e.id or "?") .. ": " .. why)
+        elseif not seen[k.id] then
+            seen[k.id] = true
+            list[#list + 1] = k
+        end
+    end
+    if #list == 0 then return nil, "no usable entries" end
+    return list
+end
+
+-- The copy kept in the database, read once per start.
+catalog_load_saved = function()
+    if catalog_saved then return end
+    catalog_saved = true
+    local res = rpc("server.database.get_item", {namespace = DB_NS, key = "catalog"})
+    local list = type(res) == "table" and catalog_check(res.value) or nil
+    if list and catalog_from == "bundled" then
+        KNOWN = list
+        catalog_from = "saved"
+    end
+end
+
+-- Reads catalog.json from GitHub, once per start unless `force`. On a
+-- failure the catalog in use stays.
+local function catalog_fetch(force)
+    catalog_load_saved()
+    if catalog_read and not force then return end
+    catalog_read = true
+    local body, err = gh_get(CATALOG_URL, "application/json")
+    if not body then
+        helix.log.info("catalog: " .. tostring(err) .. "; using the " .. catalog_from .. " copy")
+        return
+    end
+    if #body > CATALOG_MAX then
+        helix.log.warn("catalog: too big; using the " .. catalog_from .. " copy")
+        return
+    end
+    local cat, derr = helix.json.decode(body)
+    local list, why = catalog_check(cat)
+    if not list then
+        helix.log.warn("catalog: " .. tostring(why or derr) .. "; using the " .. catalog_from .. " copy")
+        return
+    end
+    KNOWN = list
+    catalog_from = "GitHub"
+    -- The document itself, so the next start checks it again.
+    rpc("server.database.post_item", {namespace = DB_NS, key = "catalog", value = cat})
 end
 
 -- {repo =, path =} for a screen plugin, or nil.
@@ -1483,6 +1651,9 @@ local function load_screen(do_refresh)
     -- cache keeps only the folders (what the Software tab leaves out).
     local rows = {}
     for id, s in pairs(found) do rows[id] = s end
+    -- After the HelixScreen version check above: a screen that crashes on
+    -- GitHub requests is never sent one.
+    catalog_fetch(do_refresh)
     gh_fill(rows, cands)
     -- A printer plugin's screen part is listed too. With no update entry of
     -- its own here, it says what it comes with (it updates with that).
@@ -1600,7 +1771,7 @@ end
 
 -- ---------- Community tab: the catalog ----------
 --
--- Every plugin in known_plugins.lua that isn't installed, with Install, and
+-- Every plugin in the catalog that isn't installed, with Install, and
 -- the ones this screen installed, with Remove. A plugin installed another
 -- way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) is
 -- not listed: it is removed the way it was installed. Once installed, a
@@ -1742,6 +1913,8 @@ load_comm = function(do_refresh)
     if comm_loading or not (backend or on_kiln) then return end
     comm_loading = true
     if do_refresh then gh_latest = {} end
+    comm_status:set("Reading the catalog...")
+    catalog_fetch(do_refresh)
     read_records()
     local folders = read_screen_plugins() or {}
     screen_cache = folders
@@ -1817,6 +1990,7 @@ load_comm = function(do_refresh)
     if not comm_busy then
         local line = string.format("%d to install", todo)
         if mine > 0 then line = line .. string.format(", %d installed here", mine) end
+        if catalog_from ~= "GitHub" then line = line .. " (catalog: the " .. catalog_from .. " copy)" end
         if perr then line = line .. "; printer plugins: " .. tostring(perr) end
         comm_status:set(line)
     end
@@ -2413,6 +2587,7 @@ local function auto_check()
     if not (backend or on_kiln) then load() end
     if not (backend or on_kiln) or scr_busy or scr_loading then return end
     gh_latest = {}
+    catalog_read = false  -- each check reads the catalog again
     load_screen(false)
     if notified == nil then
         local res = rpc("server.database.get_item", {namespace = DB_NS, key = "notified"})
