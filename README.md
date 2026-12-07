@@ -124,7 +124,7 @@ The Software tab also shows which printer plugins have an update in Moonraker's 
 
 - Entries on the stable channel offer an update only when a new release tag is out, not for every commit.
 - No updates during a print or while the update manager is busy. A clone with local changes is not updated from here: use the web UI.
-- On Zmod, a plugin whose install script must run again after an update needs turning off and on (its notes say when). On the T1, FLSUN_Updater sets it up again by itself.
+- On Zmod the update restarts nothing, so Klipper still runs the old code: afterwards the screen offers **Restart Klipper now?** (not during a print). A plugin whose install script must run again after an update needs turning off and on instead (its notes say when). On the T1, FLSUN_Updater sets it up again by itself.
 - Only the plugins listed in Software: Klipper, Moonraker, the web UIs and HelixScreen itself are never updated from here.
 
 ### Community tab

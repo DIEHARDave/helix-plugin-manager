@@ -2239,7 +2239,7 @@ end
 
 local function sw_update_msg(list)
     local after = backend == zmod
-        and "If a plugin's notes ask for it, turn it off and on again afterwards so Zmod runs its install script."
+        and "Then Klipper needs a restart to load it (offered afterwards). If a plugin's notes ask for it, turn it off and on again instead, so Zmod runs its install script."
         or "FLSUN_Updater sets each plugin up again afterwards; that may restart Klipper or Moonraker."
     return "Moonraker's update manager updates " .. list .. ". " .. after
 end
@@ -2268,6 +2268,27 @@ local function sw_run(names)
     return failed
 end
 
+-- Zmod's update entries restart no service: Klipper loads a plugin's new
+-- Klipper code only at its next restart. Offer one.
+local function offer_klipper_restart(what)
+    if backend ~= zmod then return end
+    local ps = helix.printer.get("print_state")
+    if ps == "printing" or ps == "paused" then
+        helix.ui.toast(what .. ": restart Klipper after the print to load the new version", "info")
+        return
+    end
+    helix.ui.confirm("Restart Klipper now?",
+        what .. " is on disk; Klipper loads the new version at its next restart. "
+        .. "If the plugin's notes ask for it, turn it off and on instead (that restarts Klipper too).", {
+        severity = "info",
+        confirm_text = "Restart",
+        on_confirm = function()
+            local ok, err = helix.gcode("RESTART")
+            if not ok then helix.ui.toast("RESTART: " .. tostring(err), "error") end
+        end,
+    })
+end
+
 function ask_sw_update(name)
     local p = plugins[name]
     if not p or not p.update then return end
@@ -2281,10 +2302,13 @@ function ask_sw_update(name)
         severity = "info",
         confirm_text = "Update",
         on_confirm = function()
-            if sw_run({name}) == 0 then
-                helix.ui.toast(p.title .. " updated to " .. p.update.to, "success")
-            end
+            local to = p.update.to
+            local failed = sw_run({name})
             load()
+            if failed == 0 then
+                helix.ui.toast(p.title .. " updated to " .. to, "success")
+                offer_klipper_restart(p.title .. " " .. to)
+            end
         end,
     })
 end
@@ -2314,10 +2338,13 @@ local function ask_sw_update_all()
         confirm_text = "Update all",
         on_confirm = function()
             local failed = sw_run(names)
+            load()
             if failed == 0 then
                 helix.ui.toast(#names == 1 and "1 plugin updated" or (#names .. " plugins updated"), "success")
             end
-            load()
+            if failed < #names then
+                offer_klipper_restart(#names - failed == 1 and "The update" or "The updates")
+            end
         end,
     })
 end
