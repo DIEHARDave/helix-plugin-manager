@@ -4,6 +4,13 @@
 -- that wins over this list.
 --
 -- One entry per plugin:
+--   kind   what the plugin is, and where it is listed once installed:
+--            "screen"   a HelixScreen plugin only (Lua on the screen):
+--                       listed in the HelixScreen tab
+--            "printer"  a printer plugin (Klipper/Moonraker side), which
+--                       may bring a HelixScreen part with it: listed in
+--                       Software (Updates on the Snapmaker U1), never in the
+--                       HelixScreen tab; needs `printer` below
 --   id     the plugin's folder in config/helixscreen/plugins (its manifest id)
 --   entry  the update source's name: the Moonraker [update_manager <entry>]
 --          section of the plugin's git clone, or on the Snapmaker U1 the
@@ -14,9 +21,9 @@
 --   path   the plugin's folder in that repository (default: id)
 --   title  the name shown before the plugin is installed
 --   about  one line for the Install dialog: what it does and what it needs
---   printer  only for a printer plugin that brings its HelixScreen part
---          with it: Install installs the printer plugin (and its Software
---          Updates entry) instead of copying the screen files from GitHub.
+--   printer  kind "printer" only: Install installs the printer plugin
+--          (and its Software Updates entry), which links its HelixScreen
+--          part, instead of copying the screen files from GitHub.
 --          Its name on each printer: zmod = the plugin folder in
 --          mod_data/plugins (ENABLE_PLUGIN NAME=), flsun = the FLSUN_Updater
 --          registry name, u1 = the folder in /home/lava/printer_data (the
@@ -25,19 +32,18 @@
 --          INSTALLABLE in paxx/paxx_settings.py), kiln = the folder in
 --          /data/ad5x/plugins (Kiln OS: install instructions only).
 --
--- A printer plugin stays in the Software tab too, where it is turned on
--- and off.
+-- An entry without kind is "screen".
 --
 -- To add a plugin, open a pull request that adds a line here.
 
 return {
-    {id = "lanetag", entry = "lanetag-helixscreen", repo = "DIEHARDave/lanetag-helixscreen",
+    {kind = "screen", id = "lanetag", entry = "lanetag-helixscreen", repo = "DIEHARDave/lanetag-helixscreen",
      path = "lanetag", title = "LaneTag",
      about = "Spool tags on the screen: reads, writes and assigns NFC spool tags. Needs LaneTag for Klipper on the printer or a LaneTag Station Wi-Fi."},
-    {id = "plugin-manager", entry = "helix-plugin-manager", repo = "DIEHARDave/helix-plugin-manager",
+    {kind = "screen", id = "plugin-manager", entry = "helix-plugin-manager", repo = "DIEHARDave/helix-plugin-manager",
      path = "plugin-manager", title = "Printer Plugins",
      about = "Turns the printer's plugins on or off and updates HelixScreen plugins."},
-    {id = "printwarden", entry = "printwarden", repo = "DIEHARDave/printwarden-klipper",
+    {kind = "printer", id = "printwarden", entry = "printwarden", repo = "DIEHARDave/printwarden-klipper",
      path = "helixscreen/printwarden", title = "PrintWarden",
      about = "PrintWarden's failure alerts and bed check on this screen. Installs the PrintWarden printer plugin, which needs a PrintWarden server on your network.",
      printer = {zmod = "printwarden", flsun = "printwarden-klipper", u1 = "printwarden-klipper",

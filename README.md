@@ -120,10 +120,12 @@ On Zmod and the FLSun T1 the first tab is **Software**: the printer's plugins. A
 
 #### Plugins you can install from the screen
 
-| Plugin | What it does |
-|---|---|
-| [LaneTag](https://github.com/DIEHARDave/lanetag-helixscreen) (`lanetag-helixscreen`) | Spool tags on the screen: reads, writes and assigns NFC spool tags. Needs [LaneTag for Klipper](https://github.com/DIEHARDave/lanetag-klipper) on the printer or a LaneTag Station Wi-Fi. |
-| [PrintWarden](https://github.com/DIEHARDave/printwarden-klipper) (`printwarden-klipper`) | PrintWarden's failure alerts and bed check on the screen. A printer plugin: see below. Needs a [PrintWarden](https://github.com/DIEHARDave/PrintWarden) server on your network. |
+Each catalog entry has a kind. **Screen**: a HelixScreen plugin only, listed in the HelixScreen tab once installed. **Printer**: a printer plugin (Klipper/Moonraker side) that may bring a HelixScreen part with it, listed in Software (Updates on the U1) and never in the HelixScreen tab, so one plugin is one row.
+
+| Plugin | Kind | What it does |
+|---|---|---|
+| [LaneTag](https://github.com/DIEHARDave/lanetag-helixscreen) (`lanetag-helixscreen`) | Screen | Spool tags on the screen: reads, writes and assigns NFC spool tags. Needs [LaneTag for Klipper](https://github.com/DIEHARDave/lanetag-klipper) on the printer or a LaneTag Station Wi-Fi. |
+| [PrintWarden](https://github.com/DIEHARDave/printwarden-klipper) (`printwarden-klipper`) | Printer | PrintWarden's failure alerts and bed check on the screen. A printer plugin: see below. Needs a [PrintWarden](https://github.com/DIEHARDave/PrintWarden) server on your network. |
 
 Each comes from its repository's latest GitHub release, except printer plugins.
 
@@ -136,7 +138,7 @@ Each comes from its repository's latest GitHub release, except printer plugins.
 | Snapmaker U1 | The Update plugins action downloads it into `/home/lava/printer_data/<name>` and runs its install script. Only plugins on the action's install list. |
 | Kiln OS | Shows how to install it over SSH: Kiln needs the clone made by hand. |
 
-A printer plugin is listed in Software too, where it is turned on and off. Installed but with no screen part (HelixScreen came later, or the plugin is off): the row shows **Off**, and tapping it runs the printer plugin's install again.
+A printer plugin is listed in Software, where it is turned on and off, and not in the HelixScreen tab. Installed but with no screen part (HelixScreen came later, or the plugin is off): the row shows **Off**, and tapping it runs the printer plugin's install again.
 
 To add yours, see below.
 
@@ -150,7 +152,7 @@ The simplest way: publish GitHub releases, and add an `updates` block to the plu
 
 `repo` is the GitHub repository. `path` is the plugin's folder in it, the one holding `manifest.json` (default: the plugin id; `""` for the repository's top level). The release tag should match the manifest's `version` (`v1.2.0` and `1.2.0` both match). Copy the plugin folder onto a printer once, and from then on the HelixScreen tab updates it.
 
-To be listed for installing, open a pull request that adds a line to [`plugin-manager/known_plugins.lua`](plugin-manager/known_plugins.lua) with its `id`, `repo`, `path`, `title` and `about` (one line for the Install dialog), and a row to the table above. A printer plugin also gives `printer`, its name on each printer (see the comments in the file); on the U1 it must be added to the action's install list too.
+To be listed for installing, open a pull request that adds a line to [`plugin-manager/known_plugins.lua`](plugin-manager/known_plugins.lua) with its `kind`, `id`, `repo`, `path`, `title` and `about` (one line for the Install dialog), and a row to the table above. A printer plugin (`kind = "printer"`) also gives `printer`, its name on each printer (see the comments in the file); on the U1 it must be added to the action's install list too.
 
 A plugin installed as a git clone with an update entry is matched to its entry in this order: the manifest's `updates.entry` (or `updates.repo`), then `known_plugins.lua` (`entry`, `repo`), then the name (`<id>`, `<id>-helixscreen`, `helixscreen-<id>`, `helix-<id>`, `<id>-helix`). On the U1, `entry` is the folder in `/home/lava/printer_data` that holds `snapmaker_u1/update.sh` or `paxx/update.sh`; that script sets `REPO=<owner>/<repo>` on a line of its own (`paxx/update.sh` here is a template).
 

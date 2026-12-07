@@ -852,10 +852,10 @@ local KNOWN = require("known_plugins")
 local screen = {}         -- id -> {id, title, version, entry, installed, latest, state, can}
 
 -- The catalog's printer-plugin names ({zmod =, flsun =, u1 =, kiln =}) for
--- a screen plugin id, or nil when it is a screen plugin alone.
+-- a plugin id of kind "printer", or nil for a HelixScreen-only plugin.
 local function printer_names(id)
     for _, k in ipairs(KNOWN) do
-        if k.id == id and type(k.printer) == "table" then return k.printer end
+        if k.id == id and k.kind == "printer" and type(k.printer) == "table" then return k.printer end
     end
     return nil
 end
@@ -1144,7 +1144,7 @@ local function gh_fill(found, cands)
             local s = {id = k.id, title = k.title or k.id, version = "", installed = "",
                        latest = "", state = "Install", can = false, missing = true,
                        about = type(k.about) == "string" and k.about or nil,
-                       printer = type(k.printer) == "table" and k.printer or nil,
+                       printer = k.kind == "printer" and type(k.printer) == "table" and k.printer or nil,
                        printer_repo = k.repo}
             local n = entry_for(s, cands)
             if n then
