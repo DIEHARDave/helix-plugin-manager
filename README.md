@@ -114,7 +114,7 @@ Each plugin's update comes from one of three places:
 
 An update entry wins over GitHub releases: a plugin installed as a git clone keeps updating that way. Moonraker can't write into an update manager's clone, so to switch such a plugin to GitHub releases, remove the clone and its link first (on Zmod: `DISABLE_PLUGIN`), then install it from the Community tab.
 
-A plugin copied in by hand whose manifest names no repository has no update source and says so.
+Every folder in `config/helixscreen/plugins` is listed. A plugin copied in by hand whose manifest names no repository (and that isn't in the catalog) says **Installed by hand**: Printer Plugins can't update it, and a tap says why. A printer plugin's screen part (diehard-pushraker's, PrintWarden's) updates with the printer plugin: it shows that plugin's update entry, or **With printer plugin** where it has none here.
 
 On Zmod and the FLSun T1 the first tab is **Software**: the printer's plugins. HelixScreen plugins are managed here, not as printer plugins: one that still has its own update entry from an old git-clone install is listed only in the HelixScreen tab, not in Software. This plugin is in both, so it can be turned off in Software.
 
@@ -125,7 +125,7 @@ Every printer gets a **Community** tab, the last one: the catalog in [`known_plu
 Once installed, a plugin is listed, turned on and off and updated in its own tab, by its kind:
 
 - **HelixScreen** (`kind = "screen"`): a HelixScreen plugin only. Installed from its repository's latest GitHub release into `config/helixscreen/plugins/<id>`, and updated in the HelixScreen tab. Turn it on in Settings > Plugins.
-- **Printer** (`kind = "printer"`): a printer plugin (Klipper/Moonraker side). It may bring its own HelixScreen part, linked into `config/helixscreen/plugins/` and updated with it (PrintWarden). Installed with the printer's own plugin system, so it gets its Software Updates entry; listed in Software (Updates on the U1), never in the HelixScreen tab, so one plugin is one row.
+- **Printer** (`kind = "printer"`): a printer plugin (Klipper/Moonraker side). It may bring its own HelixScreen part, linked into `config/helixscreen/plugins/` and updated with it (PrintWarden). Installed with the printer's own plugin system, so it gets its Software Updates entry; listed in Software (Updates on the U1); its screen part also shows in the HelixScreen tab and updates with the printer plugin.
 
 | Plugin | Kind | What it does |
 |---|---|---|

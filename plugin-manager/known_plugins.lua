@@ -9,8 +9,9 @@
 --                       listed in the HelixScreen tab
 --            "printer"  a printer plugin (Klipper/Moonraker side), which
 --                       may bring a HelixScreen part with it: listed in
---                       Software (Updates on the Snapmaker U1), never in the
---                       HelixScreen tab; needs `printer` below
+--                       Software (Updates on the Snapmaker U1); its screen
+--                       part shows in the HelixScreen tab too, updating with
+--                       the printer plugin; needs `printer` below
 --   id     the plugin's folder in config/helixscreen/plugins (its manifest id)
 --   entry  the update source's name: the Moonraker [update_manager <entry>]
 --          section of the plugin's git clone, or on the Snapmaker U1 the
@@ -54,7 +55,7 @@
 
 return {
     {kind = "screen", id = "lanetag", repo = "DIEHARDave/lanetag-helixscreen",
-     path = "lanetag", title = "LaneTag",
+     path = "lanetag", title = "LaneTag-Helix",
      about = "Spool tags on the screen: reads, writes and assigns NFC spool tags. Needs LaneTag for Klipper on the printer or a LaneTag Station Wi-Fi."},
     {kind = "screen", id = "plugin-manager", entry = "helix-plugin-manager", repo = "DIEHARDave/helix-plugin-manager",
      path = "plugin-manager", title = "Printer Plugins",
@@ -67,7 +68,7 @@ return {
      -- Not strictly a HelixScreen plugin: off the Community tab for now.
      community = false},
     {kind = "printer", id = "pushraker", entry = "diehard-pushraker", repo = "DIEHARDave/diehard-pushraker",
-     path = "helixscreen/pushraker", title = "Notifications",
+     path = "helixscreen/pushraker", title = "diehard-pushraker",
      about = "diehard-pushraker's notification settings on this screen. Installs the diehard-pushraker printer plugin (push notifications, e-mail, Discord cards).",
      printer = {zmod = "diehard-pushraker", flsun = "diehard-pushraker", kiln = "diehard-pushraker"},
      -- A printer plugin with a screen part: off the Community tab, like PrintWarden.

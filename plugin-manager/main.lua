@@ -849,7 +849,8 @@ end
 --   3. the name: the same as the folder, or with "helix"/"helixscreen" added.
 -- A folder with no update entry updates from GitHub releases when its
 -- repository is known (next section); with neither, it shows its manifest
--- version and "No update source".
+-- version and "Installed by hand". Every folder is listed: a printer
+-- plugin's screen part too (it updates with the printer plugin).
 
 local SCREEN_DIR = "helixscreen/plugins"
 -- update entry / plugin folder name -> screen plugin id
@@ -862,6 +863,14 @@ local screen = {}         -- id -> {id, title, version, entry, installed, latest
 local function printer_names(id)
     for _, k in ipairs(KNOWN) do
         if k.id == id and k.kind == "printer" and type(k.printer) == "table" then return k.printer end
+    end
+    return nil
+end
+-- The name of the printer plugin a screen part comes with (its catalog
+-- title), or nil.
+local function printer_title(id)
+    for _, k in ipairs(KNOWN) do
+        if k.id == id and k.kind == "printer" then return k.title or k.id end
     end
     return nil
 end
@@ -1269,7 +1278,7 @@ local function read_screen_plugins()
             end
             found[id] = {id = id, title = title, version = version, entry = nil, updates = updates,
                          installed = version ~= "" and ("v" .. version:gsub("^v", "")) or "",
-                         latest = "", state = "No update source", can = false}
+                         latest = "", state = "Installed by hand", can = false}
         end
     end
     return found
@@ -1381,10 +1390,10 @@ local function load_screen(do_refresh)
     local rows = {}
     for id, s in pairs(found) do rows[id] = s end
     gh_fill(rows, cands)
-    -- One row per plugin: a printer plugin's screen part updates with the
-    -- printer plugin, which Software lists, so it isn't listed here too.
+    -- A printer plugin's screen part is listed too. With no update entry of
+    -- its own here, it says what it comes with (it updates with that).
     for id, s in pairs(rows) do
-        if not s.missing and printer_names(id) then rows[id] = nil end
+        if not s.missing and not s.entry and printer_names(id) then s.state = "With printer plugin" end
     end
     scr_loading = false
     screen = rows
@@ -2079,8 +2088,14 @@ function ask_screen_update(id)
         ask_gh(id)
         return
     end
+    if not s.entry and printer_names(id) then
+        helix.ui.toast(s.title .. " comes with the " .. printer_title(id)
+            .. " printer plugin and updates with it (Software tab)", "info")
+        return
+    end
     if not s.entry then
-        helix.ui.toast(s.title .. ": no update source (copied by hand, and its manifest names no GitHub repository)", "info")
+        helix.ui.toast(s.title .. " was installed by hand, not from the Community tab, and names no update source,"
+            .. " so it can't be updated here. Update it the way it was installed.", "info")
         return
     end
     if s.state == "Local changes" or s.state == "Invalid" then
