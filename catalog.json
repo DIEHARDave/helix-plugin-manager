@@ -67,9 +67,13 @@
       "repo": "DIEHARDave/lanetag-klipper",
       "about": "NFC/RFID spool tags on the printer: a USB reader (PN532, ACR122U, ...) or a LaneTag Station Wi-Fi sets the active Spoolman spool, its material and color.",
       "printer": {
-        "zmod": "ff_nfc",
+        "zmod": "lanetag_klipper",
         "flsun": "lanetag-klipper",
         "u1": "lanetag-klipper",
+        "kiln": "lanetag_klipper"
+      },
+      "printer_old": {
+        "zmod": "ff_nfc",
         "kiln": "ff_nfc"
       },
       "with": [

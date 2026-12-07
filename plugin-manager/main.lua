@@ -262,7 +262,8 @@ function zmod.load()
             and s.path:match("/mod_data/plugins/([^/%s]+)/?$")
         if name then
             -- The plugin is its folder (plugins.cfg include, ENABLE_PLUGIN NAME=);
-            -- the update entry may have another name (ff_nfc -> lanetag-klipper).
+            -- the update entry may have another name (lanetag-klipper for the ff_nfc folder
+            -- up to LaneTag for Klipper 0.11).
             local owner = owner_of(s.origin)
             local repo = s.origin and s.origin:match("github%.com[/:]([^/]+/[^/%s]-)%.git$")
                 or s.origin and s.origin:match("github%.com[/:]([^/]+/[^/%s]+)$")
@@ -1263,6 +1264,17 @@ local function catalog_entry(e)
     elseif kind == "printer" then
         return nil, "no printer names"
     end
+    if e.printer_old ~= nil then
+        if kind ~= "printer" or type(e.printer_old) ~= "table" then return nil, "bad printer_old" end
+        k.printer_old = {}
+        for _, key in ipairs({"zmod", "flsun", "u1", "kiln"}) do
+            local v = e.printer_old[key]
+            if v ~= nil then
+                if not name_ok(v) then return nil, "bad printer_old." .. key end
+                k.printer_old[key] = v
+            end
+        end
+    end
     if e.with ~= nil then
         if type(e.with) ~= "table" then return nil, "bad with" end
         k.with = {}
@@ -1837,9 +1849,12 @@ local function set_record(id, kind)
     save_records()
 end
 
--- The printer plugin's name on this printer, or nil.
-local function printer_name(k)
-    local p = type(k.printer) == "table" and k.printer or {}
+-- The printer plugin's name on this printer, or nil; with old = true the
+-- name it had before a rename (printer_old), which an install not yet moved
+-- over may still have.
+local function printer_name(k, old)
+    local p = k[old and "printer_old" or "printer"]
+    if type(p) ~= "table" then p = {} end
     if on_kiln then return p.kiln end
     if backend == zmod then return p.zmod end
     if backend == flsun then return p.flsun end
@@ -1938,6 +1953,10 @@ load_comm = function(do_refresh)
             else
                 r.name = printer_name(k)
                 local st = r.name and pset and pset[r.name]
+                local old = printer_name(k, true)
+                if not st and old and pset and pset[old] then
+                    r.name, st = old, pset[old]
+                end
                 r.present = st ~= nil and st ~= false
                 r.state = st and INST_TEXT[st] or "Installed"
                 known_state = pset ~= nil

@@ -33,7 +33,7 @@ REPO = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 NAME = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 PATH = re.compile(r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
 FEATURE = re.compile(r"^[a-z0-9_]{1,32}$")
-KEYS = ["id", "kind", "title", "repo", "path", "entry", "about", "printer", "with",
+KEYS = ["id", "kind", "title", "repo", "path", "entry", "about", "printer", "printer_old", "with",
         "channel", "community", "needs", "note"]
 
 
@@ -76,6 +76,13 @@ def check_entry(e):
         bad.append('kind "printer" needs printer')
     if "printer" in e and kind != "printer":
         bad.append('printer is only for kind "printer"')
+    if "printer_old" in e:
+        p = e["printer_old"]
+        if not (isinstance(p, dict) and p and all(k in PRINTERS and isinstance(v, str) and NAME.match(v)
+                                                 for k, v in p.items())):
+            bad.append(f"printer_old: an object with some of {PRINTERS}, each a plugin name")
+        if kind != "printer":
+            bad.append('printer_old is only for kind "printer"')
     if "with" in e and not (isinstance(e["with"], list) and all(isinstance(x, str) and ID.match(x) for x in e["with"])):
         bad.append("with: a list of plugin ids")
     if "channel" in e and e["channel"] not in ("stable", "dev"):

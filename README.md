@@ -190,6 +190,7 @@ After editing `catalog.json`, run `python tools/make_catalog.py`: it checks ever
 | `title` | The name shown before the plugin is installed. |
 | `about` | One line for the Install dialog: what it does and what it needs. |
 | `printer` | Kind `"printer"` only: its name on each printer. `zmod` = the folder in `mod_data/plugins` (`ENABLE_PLUGIN NAME=`), `flsun` = the FLSUN_Updater registry name, `u1` = the folder in `/home/lava/printer_data` (also on the U1 action's install list and `INSTALLABLE` in `paxx/paxx_settings.py`), `kiln` = the folder in `/data/ad5x/plugins` (Kiln OS: install instructions only). |
+| `printer_old` | Kind `"printer"` only, optional: the names it had before a rename, same keys as `printer`. An install still under the old name counts as installed. |
 | `channel` | Kind `"printer"`, Zmod: the update entry's channel, `"stable"` (default: release tags) or `"dev"` (every commit on main). |
 | `community` | `false`: not offered on the Community tab (the entry still decides where the plugin is listed once installed). |
 | `with` | Kind `"printer"`: ids of `"screen"` entries that Install offers too. They stay separate plugins. Before installing, Printer Plugins writes `config/helixscreen/<id>.screen-offered`, so a printer installer that also installs the screen plugins skips them. |
