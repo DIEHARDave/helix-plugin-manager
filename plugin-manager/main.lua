@@ -976,7 +976,56 @@ local function gh_crashed()
     return gh_latch == "crashed"
 end
 
+local B64 = {}
+for i = 1, 64 do
+    B64[("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"):byte(i)] = i - 1
+end
+local function b64decode(s)
+    local out, n = {}, 0
+    for i = 1, #s - 3, 4 do
+        local a, b, c, d = s:byte(i, i + 3)
+        local x = (B64[a] << 18) | (B64[b] << 12) | ((B64[c] or 0) << 6) | (B64[d] or 0)
+        n = n + 1
+        if d == 61 then  -- "="
+            out[n] = c == 61 and string.char(x >> 16) or string.char(x >> 16, (x >> 8) & 255)
+        else
+            out[n] = string.char(x >> 16, (x >> 8) & 255, x & 255)
+        end
+    end
+    return table.concat(out)
+end
+
+-- On the FLSun T1, FLSUN_Updater's Moonraker component fetches from GitHub
+-- for the screen (its HelixScreen build aborts on a plugin's own request to
+-- a host name). nil = not asked yet, true/false = it has the endpoint.
+local gh_proxy = nil
+
+local function gh_proxy_get(url, accept)
+    local res, err = rpc("server.flsun_plugins.github", {url = url, accept = accept})
+    if not res then
+        if gh_proxy == nil and tostring(err):lower():find("not found", 1, true) then
+            gh_proxy = false
+            return nil, nil
+        end
+        return nil, tostring(err)
+    end
+    gh_proxy = true
+    return {status = tonumber(res.status) or 0, body = b64decode(res.body or "")}
+end
+
 local function gh_get(url, accept)
+    if backend == flsun and gh_proxy ~= false then
+        local r, err = gh_proxy_get(url, accept or "application/vnd.github+json")
+        if r or err or gh_proxy then
+            if not r then return nil, err end
+            if r.status == 403 or r.status == 429 then
+                return nil, "GitHub's rate limit (60 an hour); try again later"
+            end
+            if r.status == 404 then return nil, "not found on GitHub" end
+            if r.status ~= 200 then return nil, "GitHub answered HTTP " .. tostring(r.status) end
+            return r.body
+        end
+    end
     if gh_off then return nil, gh_off end
     if gh_crashed() then return nil, GH_CRASHED end
     if not (helix.http and helix.http.get) then
