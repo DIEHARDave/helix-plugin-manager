@@ -9,7 +9,7 @@
        remove what was installed there). The tab bar shows once a plugin manager
        is found (plugin-manager__show_tabs). An object takes at most one
        bind_flag rule, so each conditional part sits in its own wrapper. -->
-  <view extends="overlay_panel" title="Printer Plugins" bg_color="#card_bg">
+  <view extends="overlay_panel" title="Helix Plugins Manager" bg_color="#card_bg">
     <lv_obj name="plugin-manager__page_content"
             width="100%" flex_grow="1" style_pad_all="#space_md" style_pad_gap="#space_sm" flex_flow="column"
             scrollable="false">
