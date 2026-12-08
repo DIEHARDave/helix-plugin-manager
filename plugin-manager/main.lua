@@ -2451,7 +2451,7 @@ end
 
 local function sw_update_msg(list)
     local after = backend == zmod
-        and "Then Klipper needs a restart to load it (offered afterwards). If a plugin's notes ask for it, turn it off and on again instead, so Zmod runs its install script."
+        and "Then the printer needs a reboot to load it (offered afterwards). If a plugin's notes ask for it, turn it off and on again instead, so Zmod runs its install script."
         or "FLSUN_Updater sets each plugin up again afterwards; that may restart Klipper or Moonraker."
     return "Moonraker's update manager updates " .. list .. ". " .. after
 end
@@ -2486,27 +2486,30 @@ local function sw_run(names)
     return failed
 end
 
--- Zmod's update entries restart no service: Klipper loads a plugin's new
--- Klipper code only at its next restart. Offer one.
+-- Zmod's update entries restart no service, and a Klipper RESTART does not
+-- load a plugin's new Python code either: klippy restarts in the same process,
+-- so modules already imported stay old. On the Creator 5 a RESTART can also
+-- hang in the stock wakeup_level helper. Zmod's REBOOT macro (base.cfg) syncs
+-- and reboots the printer, which loads the new code everywhere. Offer it.
 local function offer_klipper_restart(what)
     if backend ~= zmod then return end
     local ps = helix.printer.get("print_state")
     if ps == "printing" or ps == "paused" then
-        helix.ui.toast(what .. ": restart Klipper after the print to load the new version", "info")
+        helix.ui.toast(what .. ": reboot the printer after the print to load the new version", "info")
         return
     end
-    helix.ui.confirm("Restart Klipper now?",
-        what .. " is on disk; Klipper loads the new version at its next restart. "
-        .. "If the plugin's notes ask for it, turn it off and on instead (that restarts Klipper too).", {
+    helix.ui.confirm("Reboot the printer now?",
+        what .. " is on disk; it loads at the next printer reboot (about 1-2 minutes). "
+        .. "If the plugin's notes ask for it, turn it off and on instead.", {
         severity = "info",
-        confirm_text = "Restart",
+        confirm_text = "Reboot",
         on_confirm = function()
             if print_running() then
-                helix.ui.toast("Not restarted: a print started", "warning")
+                helix.ui.toast("Not rebooted: a print started", "warning")
                 return
             end
-            local ok, err = helix.gcode("RESTART")
-            if not ok then helix.ui.toast("RESTART: " .. tostring(err), "error") end
+            local ok, err = helix.gcode("REBOOT")
+            if not ok then helix.ui.toast("REBOOT: " .. tostring(err), "error") end
         end,
     })
 end
