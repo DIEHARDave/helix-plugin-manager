@@ -140,6 +140,7 @@ Once installed, a plugin is listed, turned on and off and updated in its own tab
 |---|---|---|
 | [LaneTag](https://github.com/DIEHARDave/lanetag-helixscreen) (`lanetag-helixscreen`) | HelixScreen | Spool tags on the screen: reads, writes and assigns NFC spool tags. Needs LaneTag for Klipper on the printer or a LaneTag Station Wi-Fi. |
 | [LaneTag for Klipper](https://github.com/DIEHARDave/lanetag-klipper) (`lanetag-klipper`) | Printer | NFC/RFID spool tags on the printer, from a USB reader or a LaneTag Station Wi-Fi. Install offers LaneTag (HelixScreen) with it. |
+| [diehard-pushraker](https://github.com/DIEHARDave/diehard-pushraker) (`diehard-pushraker`) | Printer | Push notifications, e-mail and Discord cards from the printer. Its notification settings come with it as a HelixScreen part. Zmod, FLSun T1 and Kiln (on Kiln, from Kiln's own plugin list). |
 | [Printer Statistics](https://github.com/DIEHARDave/helix-printer-stats) (`helix-printer-stats`) | HelixScreen | Print hours, filament used, success rate, top colors and materials, records, milestones and cost, from the printer's print history. |
 
 **Installed together, kept apart.** A printer entry can name HelixScreen plugins that go with it (`with`). Install then offers them too. They stay separate plugins: each is listed in its own tab, updated on its own, and removed on its own.

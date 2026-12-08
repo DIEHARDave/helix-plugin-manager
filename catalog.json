@@ -56,9 +56,7 @@
         "zmod": "diehard-pushraker",
         "flsun": "diehard-pushraker",
         "kiln": "diehard-pushraker"
-      },
-      "community": false,
-      "note": "A printer plugin with a screen part: off the Community tab, like PrintWarden."
+      }
     },
     {
       "id": "lanetag-klipper",
