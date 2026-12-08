@@ -1291,7 +1291,53 @@ local function catalog_entry(e)
         if type(e.community) ~= "boolean" then return nil, "bad community" end
         k.community = e.community
     end
+    if e.requires ~= nil then
+        -- Klipper objects the printer must have for the entry to be
+        -- offered: every one in "all", at least one in "any".
+        if type(e.requires) ~= "table" then return nil, "bad requires" end
+        k.requires = {}
+        for _, key in ipairs({"all", "any"}) do
+            local l = e.requires[key]
+            if l ~= nil then
+                if type(l) ~= "table" or #l == 0 then return nil, "bad requires." .. key end
+                k.requires[key] = {}
+                for _, o in ipairs(l) do
+                    if not (plain(o, 64) and o:match("^[%w_%.%- ]+$")) then return nil, "bad requires." .. key end
+                    k.requires[key][#k.requires[key] + 1] = o
+                end
+            end
+        end
+        for key in pairs(e.requires) do
+            if key ~= "all" and key ~= "any" then return nil, "requires." .. tostring(key) .. " needs a newer Printer Plugins" end
+        end
+    end
     return k
+end
+
+-- The printer's Klipper objects as a set, or nil when Klipper can't be
+-- asked (then nothing is left out for want of them).
+local function klipper_objects()
+    local res = rpc("printer.objects.list")
+    if type(res) ~= "table" or type(res.objects) ~= "table" then return nil end
+    local set = {}
+    for _, o in ipairs(res.objects) do set[o] = true end
+    return set
+end
+
+-- Whether the printer has what the entry's "requires" asks for.
+local function has_required(k, objs)
+    local req = k.requires
+    if not req or not objs then return true end
+    for _, o in ipairs(req.all or {}) do
+        if not objs[o] then return false end
+    end
+    if req.any then
+        for _, o in ipairs(req.any) do
+            if objs[o] then return true end
+        end
+        return false
+    end
+    return true
 end
 
 -- A decoded catalog.json -> the list of usable entries, or nil and why.
@@ -1904,6 +1950,8 @@ local function printer_states()
     return set, offered
 end
 
+local comm_hidden = 0  -- catalog entries left out as not for this printer
+
 local INST_TEXT = {on = "Installed", off = "Installed (off)",
                    installing = "Installing...", removing = "Removing..."}
 
@@ -1938,6 +1986,8 @@ load_comm = function(do_refresh)
     -- A U1 install runs in the background: its record stays until it ends.
     local waiting = backend == paxx and (upd_job.running or my_update ~= nil)
     local rows, dirty = {}, false
+    local objs = klipper_objects()
+    comm_hidden = 0
     for _, k in ipairs(KNOWN) do
         -- Kiln OS installs and updates printer plugins itself (its plugin
         -- system): only HelixScreen plugins are offered there. An entry with
@@ -1967,6 +2017,11 @@ load_comm = function(do_refresh)
                 -- was installed (a tap says where).
                 r.elsewhere = not r.mine
                 rows[k.id] = r
+            elseif not r.mine and (not has_required(k, objs)
+                                   or (kind == "printer" and backend and not r.name)) then
+                -- Not for this printer (it lacks what the entry requires,
+                -- or there is no install of it for this firmware).
+                comm_hidden = comm_hidden + 1
             else
                 if r.mine and known_state and not waiting then
                     records[k.id] = nil
@@ -2012,6 +2067,7 @@ load_comm = function(do_refresh)
     if not comm_busy then
         local line = string.format("%d to install", todo)
         if mine > 0 then line = line .. string.format(", %d installed here", mine) end
+        if comm_hidden > 0 then line = line .. string.format(", %d not for this printer", comm_hidden) end
         if catalog_from ~= "GitHub" then line = line .. " (catalog: the " .. catalog_from .. " copy)" end
         if perr then line = line .. "; printer plugins: " .. tostring(perr) end
         comm_status:set(line)

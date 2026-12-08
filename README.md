@@ -131,6 +131,8 @@ The Software tab also shows which printer plugins have an update in Moonraker's 
 
 Every printer gets a **Community** tab, the last one: the catalog in [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)). It lists every plugin in the catalog: the ones that aren't installed, with **Install**, and the installed ones, as **Installed**. Tap one installed from this tab to **Remove** it. A plugin installed some other way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) is listed as Installed too, but a tap only says where it is managed: remove it the way it was installed (on Zmod `DISABLE_PLUGIN`, on the T1 FLSUN_Updater's PLUGINS window, on the U1 its `uninstall.sh`).
 
+A plugin that isn't for this printer is left out (the status line counts them as "not for this printer"): a printer plugin with no install for this printer's firmware (no `printer` name for it), and an entry whose `requires` names Klipper objects the printer doesn't have. Installed plugins are always listed.
+
 Once installed, a plugin is listed, turned on and off and updated in its own tab, by its kind:
 
 - **HelixScreen** (`kind = "screen"`): a HelixScreen plugin only. Installed from its repository's latest GitHub release into `config/helixscreen/plugins/<id>`, and updated in the HelixScreen tab. Turn it on in Settings > Plugins.
@@ -195,6 +197,7 @@ After editing `catalog.json`, run `python tools/make_catalog.py`: it checks ever
 | `channel` | Kind `"printer"`, Zmod: the update entry's channel, `"stable"` (default: release tags) or `"dev"` (every commit on main). |
 | `community` | `false`: not offered on the Community tab (the entry still decides where the plugin is listed once installed). |
 | `with` | Kind `"printer"`: ids of `"screen"` entries that Install offers too. They stay separate plugins. Before installing, Printer Plugins writes `config/helixscreen/<id>.screen-offered`, so a printer installer that also installs the screen plugins skips them. |
+| `requires` | Optional: Klipper objects the printer must have for the entry to be offered, as `printer.objects.list` names them (`"AFC"`, `"temperature_sensor chamber"`). `{"all": [...]}`: every one; `{"any": [...]}`: at least one; both may be given. If Klipper can't be asked, nothing is left out. Printer Plugins 0.4.2 and older ignore it and offer the entry everywhere. |
 | `needs` | Features of Printer Plugins the entry needs. An older Printer Plugins that lacks one leaves the entry out instead of offering what it can't install. None are defined yet. |
 | `note` | A remark for people reading the file; Printer Plugins ignores it. |
 

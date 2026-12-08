@@ -34,7 +34,8 @@ NAME = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 PATH = re.compile(r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
 FEATURE = re.compile(r"^[a-z0-9_]{1,32}$")
 KEYS = ["id", "kind", "title", "repo", "path", "entry", "about", "printer", "printer_old", "with",
-        "channel", "community", "needs", "note"]
+        "channel", "community", "requires", "needs", "note"]
+OBJECT = re.compile(r"^[A-Za-z0-9_. -]{1,64}$")
 
 
 def text(v, n):
@@ -89,6 +90,12 @@ def check_entry(e):
         bad.append('channel: "stable" or "dev"')
     if "community" in e and not isinstance(e["community"], bool):
         bad.append("community: true or false")
+    if "requires" in e:
+        r = e["requires"]
+        if not (isinstance(r, dict) and r and set(r) <= {"all", "any"}
+                and all(isinstance(l, list) and l and all(isinstance(o, str) and OBJECT.match(o) for o in l)
+                        for l in r.values())):
+            bad.append('requires: {"all": [...], "any": [...]}, each a list of Klipper object names')
     if "needs" in e and not (isinstance(e["needs"], list) and all(isinstance(x, str) and FEATURE.match(x)
                                                                   for x in e["needs"])):
         bad.append("needs: a list of feature names")
@@ -126,7 +133,7 @@ def lua_value(v):
     if isinstance(v, list):
         return "{" + ", ".join(lua_value(x) for x in v) + "}"
     if isinstance(v, dict):
-        return "{" + ", ".join(f"{k} = {lua_value(v[k])}" for k in PRINTERS if k in v) + "}"
+        return "{" + ", ".join(f"{k} = {lua_value(v[k])}" for k in (*PRINTERS, "all", "any") if k in v) + "}"
     raise TypeError(v)
 
 
