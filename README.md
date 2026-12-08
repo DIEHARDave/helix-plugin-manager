@@ -98,7 +98,7 @@ Anything on your network that can reach Firmware Config can already run its acti
 
 ### HelixScreen tab
 
-Every printer except a plain Klipper one gets a **HelixScreen** tab: the HelixScreen plugins in `config/helixscreen/plugins/`, the version each one's `manifest.json` gives, the latest version and whether an update is waiting. Plugins to install are in the Community tab. **Refresh** asks GitHub again. Tap a plugin to update it; the screen loads the new version within a minute or two.
+Every printer except a plain Klipper one gets a **HelixScreen** tab: the HelixScreen plugins in `config/helixscreen/plugins/`, the version each one's `manifest.json` gives, the latest version and whether an update is waiting. Plugins to install are in the Get Plugins tab. **Refresh** asks GitHub again. Tap a plugin to update it; the screen loads the new version within a minute or two.
 
 Each plugin's update comes from one of three places:
 
@@ -112,7 +112,7 @@ Each plugin's update comes from one of three places:
 
 **Never during a print.** A check that falls while a print is running or paused is skipped and runs a minute after the print ends. Each install checks the print state again first, and the Update button is refused during a print too.
 
-An update entry wins over GitHub releases: a plugin installed as a git clone keeps updating that way. Moonraker can't write into an update manager's clone, so to switch such a plugin to GitHub releases, remove the clone and its link first (on Zmod: `DISABLE_PLUGIN`), then install it from the Community tab.
+An update entry wins over GitHub releases: a plugin installed as a git clone keeps updating that way. Moonraker can't write into an update manager's clone, so to switch such a plugin to GitHub releases, remove the clone and its link first (on Zmod: `DISABLE_PLUGIN`), then install it from the Get Plugins tab.
 
 Every folder in `config/helixscreen/plugins` is listed. A plugin copied in by hand whose manifest names no repository (and that isn't in the catalog) says **Installed by hand**: Helix Plugins Manager can't update it, and a tap says why. A printer plugin's screen part (diehard-pushraker's, PrintWarden's) updates with the printer plugin: it shows that plugin's update entry, or **With printer plugin** where it has none here.
 
@@ -127,9 +127,9 @@ The Software tab also shows which printer plugins have an update in Moonraker's 
 - On Zmod the update restarts nothing, so Klipper still runs the old code: afterwards the screen offers **Reboot the printer now?** (not during a print). It uses Zmod's `REBOOT` macro, because a Klipper `RESTART` keeps the old plugin code loaded and can hang on the Creator 5. A plugin whose install script must run again after an update needs turning off and on instead (its notes say when). On the T1, FLSUN_Updater sets it up again by itself.
 - Only the plugins listed in Software: Klipper, Moonraker, the web UIs and HelixScreen itself are never updated from here.
 
-### Community tab
+### Get Plugins tab
 
-Every printer gets a **Community** tab, the last one: the catalog in [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)). It lists every plugin in the catalog: the ones that aren't installed, with **Install**, and the installed ones, as **Installed**. Tap one installed from this tab to **Remove** it. A plugin installed some other way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) is listed as Installed too, but a tap only says where it is managed: remove it the way it was installed (on Zmod `DISABLE_PLUGIN`, on the T1 FLSUN_Updater's PLUGINS window, on the U1 its `uninstall.sh`).
+Every printer gets a **Get Plugins** tab, the last one: the catalog in [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)). It lists every plugin in the catalog: the ones that aren't installed, with **Install**, and the installed ones, as **Installed**. Tap one installed from this tab to **Remove** it. A plugin installed some other way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) is listed as Installed too. When a newer version is out, any installed plugin shows **Update** here, however it was installed: the tap runs the same update as its own tab (HelixScreen, or Software on Zmod and the T1). Otherwise a tap only says where it is managed: remove it the way it was installed (on Zmod `DISABLE_PLUGIN`, on the T1 FLSUN_Updater's PLUGINS window, on the U1 its `uninstall.sh`).
 
 A plugin that isn't for this printer is left out (the status line counts them as "not for this printer"): a printer plugin with no install for this printer's firmware (no `printer` name for it), an entry whose `firmware` doesn't name this printer's, and an entry whose `requires` names Klipper objects the printer doesn't have. Installed plugins are always listed.
 
@@ -152,7 +152,7 @@ Once installed, a plugin is listed, turned on and off and updated in its own tab
 | Zmod | Adds the `[update_manager]` section to `mod_data/user.moonraker.conf`, restarts Moonraker (which downloads the clone), then runs `ENABLE_PLUGIN`. Klipper restarts. | `DISABLE_PLUGIN` (runs its uninstall), removes the section, restarts Moonraker and deletes the clone. |
 | FLSun T1 | Turns it on in FLSUN_Updater, which installs it in the background. Needs an FLSUN_Updater that lists it. | Turns it off in FLSUN_Updater, which uninstalls it and deletes the clone. |
 | Snapmaker U1 | The Update plugins action downloads it into `/home/lava/printer_data/<name>` and runs its install script. Only plugins on the action's install list. | The same action runs its `uninstall.sh` and deletes the folder. Only plugins on that list. |
-| Kiln OS | Not offered: Kiln installs and updates printer plugins itself (Settings > Printer > Plugins on its screen). Community lists only HelixScreen plugins there. | (not listed) |
+| Kiln OS | Not offered: Kiln installs and updates printer plugins itself (Settings > Printer > Plugins on its screen). Get Plugins lists only HelixScreen plugins there. | (not listed) |
 
 What this tab installed is kept in Moonraker's database (namespace `helix_plugin_manager`, key `installed`). Plugins installed before this tab existed count as installed some other way. A plugin's own settings in `printer_data` stay when it is removed.
 
@@ -166,13 +166,13 @@ The simplest way: publish GitHub releases, and add an `updates` block to the plu
 
 `repo` is the GitHub repository. `path` is the plugin's folder in it, the one holding `manifest.json` (default: the plugin id; `""` for the repository's top level). The release tag should match the manifest's `version` (`v1.2.0` and `1.2.0` both match). Copy the plugin folder onto a printer once, and from then on the HelixScreen tab updates it.
 
-To be listed in the Community tab, open a pull request that adds an entry to [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)) and a row to the table above. On the U1 its name must also go on the install list in `paxx/30_actions_helix_plugin_updates.yaml` and `INSTALLABLE` in `paxx/paxx_settings.py`, and its `snapmaker_u1/update.sh` must honor `REPO_DIR` for a first install. Each entry is reviewed: installing a printer plugin runs its install script as root.
+To be listed in the Get Plugins tab, open a pull request that adds an entry to [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)) and a row to the table above. On the U1 its name must also go on the install list in `paxx/30_actions_helix_plugin_updates.yaml` and `INSTALLABLE` in `paxx/paxx_settings.py`, and its `snapmaker_u1/update.sh` must honor `REPO_DIR` for a first install. Each entry is reviewed: installing a printer plugin runs its install script as root.
 
 A plugin installed as a git clone with an update entry is matched to its entry in this order: the manifest's `updates.entry` (or `updates.repo`), then the catalog (`entry`, `repo`), then the name (`<id>`, `<id>-helixscreen`, `helixscreen-<id>`, `helix-<id>`, `<id>-helix`). On the U1, `entry` is the folder in `/home/lava/printer_data` that holds `snapmaker_u1/update.sh` or `paxx/update.sh`; that script sets `REPO=<owner>/<repo>` on a line of its own (`paxx/update.sh` here is a template).
 
 #### The catalog
 
-[`catalog.json`](catalog.json) is the catalog. Helix Plugins Manager downloads it from the `main` branch, so **a plugin added there shows on every screen without a new Helix Plugins Manager release**. It is read when the Community or HelixScreen tab opens (once per start; **Refresh** reads it again) and at each scheduled update check. The last good copy is kept in Moonraker's database for the next start; with neither, the copy bundled with the plugin ([`plugin-manager/known_plugins.lua`](plugin-manager/known_plugins.lua), generated from `catalog.json`) is used. The Community tab's status line says when it isn't using GitHub's copy.
+[`catalog.json`](catalog.json) is the catalog. Helix Plugins Manager downloads it from the `main` branch, so **a plugin added there shows on every screen without a new Helix Plugins Manager release**. It is read when the Get Plugins or HelixScreen tab opens (once per start; **Refresh** reads it again) and at each scheduled update check. The last good copy is kept in Moonraker's database for the next start; with neither, the copy bundled with the plugin ([`plugin-manager/known_plugins.lua`](plugin-manager/known_plugins.lua), generated from `catalog.json`) is used. The Get Plugins tab's status line says when it isn't using GitHub's copy.
 
 After editing `catalog.json`, run `python tools/make_catalog.py`: it checks every entry and writes `known_plugins.lua`. Commit both.
 
@@ -195,7 +195,7 @@ After editing `catalog.json`, run `python tools/make_catalog.py`: it checks ever
 | `printer` | Kind `"printer"` only: its name on each printer. `zmod` = the folder in `mod_data/plugins` (`ENABLE_PLUGIN NAME=`), `flsun` = the FLSUN_Updater registry name, `u1` = the folder in `/home/lava/printer_data` (also on the U1 action's install list and `INSTALLABLE` in `paxx/paxx_settings.py`), `kiln` = the folder in `/data/ad5x/plugins` (Kiln OS: install instructions only). |
 | `printer_old` | Kind `"printer"` only, optional: the names it had before a rename, same keys as `printer`. An install still under the old name counts as installed. |
 | `channel` | Kind `"printer"`, Zmod: the update entry's channel, `"stable"` (default: release tags) or `"dev"` (every commit on main). |
-| `community` | `false`: not offered on the Community tab (the entry still decides where the plugin is listed once installed). |
+| `community` | `false`: not offered on the Get Plugins tab (the entry still decides where the plugin is listed once installed). |
 | `with` | Kind `"printer"`: ids of `"screen"` entries that Install offers too. They stay separate plugins. Before installing, Helix Plugins Manager writes `config/helixscreen/<id>.screen-offered`, so a printer installer that also installs the screen plugins skips them. |
 | `firmware` | Optional: offer the entry only on these printers: `"zmod"`, `"flsun"` (FLSun T1 with FLSUN_Updater), `"u1"` (Snapmaker U1), `"kiln"` (Kiln OS), `"klipper"` (any other Klipper printer). Leave it out for a plugin that works on any Klipper printer. Helix Plugins Manager 0.4.2 and older ignore it. |
 | `requires` | Optional: Klipper objects the printer must have for the entry to be offered, as `printer.objects.list` names them (`"AFC"`, `"temperature_sensor chamber"`). `{"all": [...]}`: every one; `{"any": [...]}`: at least one; both may be given. If Klipper can't be asked, nothing is left out. Helix Plugins Manager 0.4.2 and older ignore it and offer the entry everywhere. |

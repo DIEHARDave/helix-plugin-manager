@@ -5,7 +5,7 @@
        Tabs: Software (System on the Snapmaker U1: Firmware Config; on Zmod
        and FLSUN_Updater it also shows Moonraker updates, with Update all),
        Updates (U1 only: plugins with an update.sh), HelixScreen (updates for
-       HelixScreen's own plugins) and Community (the catalog: install, and
+       HelixScreen's own plugins) and Get Plugins (the catalog: install, and
        remove what was installed there). The tab bar shows once a plugin manager
        is found (plugin-manager__show_tabs). An object takes at most one
        bind_flag rule, so each conditional part sits in its own wrapper. -->
@@ -60,7 +60,7 @@
           <lv_obj name="plugin-manager__tab_community_box" width="content" height="content" flex_flow="column"
                   style_pad_all="0" style_pad_gap="#space_xxs" scrollable="false" clickable="false"
                   style_bg_opa="0" style_border_width="0">
-            <lv_label name="plugin-manager__tab_community_label" text="Community"
+            <lv_label name="plugin-manager__tab_community_label" text="Get Plugins"
                       style_text_font="#font_small" style_text_color="#text"/>
             <lv_obj name="plugin-manager__tab_community_bar" width="100%" height="3" clickable="false"
                     style_bg_color="#primary" style_bg_opa="255" style_border_width="0" style_radius="0">

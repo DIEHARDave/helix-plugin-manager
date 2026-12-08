@@ -122,7 +122,7 @@ local scr_hint = helix.subject.string("scr_hint",
 local updates_tab_label = helix.subject.string("updates_tab_label", "Updates")
 local comm_status = helix.subject.string("comm_status", "")
 local comm_hint = helix.subject.string("comm_hint",
-    "Plugins you can install. Once installed, a plugin is updated in its own tab: HelixScreen plugins in HelixScreen, printer plugins in Software. Plugins installed here can be removed here.")
+    "Plugins you can install, and updates for the ones you have, however they were installed. Plugins installed here can be removed here.")
 local upd_status = helix.subject.string("upd_status", "")
 local upd_hint = helix.subject.string("upd_hint",
     "Tap a plugin to update it. The update runs in the background and may restart Klipper or Moonraker; the screen reconnects.")
@@ -466,7 +466,7 @@ end
 
 local load
 local load_updates
-local load_comm  -- the Community tab (defined below)
+local load_comm  -- the Get Plugins tab (defined below)
 local screen_entries  -- update entries the HelixScreen tab lists (defined below)
 local catalog_load_saved  -- the catalog kept in the database (defined below)
 
@@ -1799,6 +1799,7 @@ local function screen_update(id)
         helix.ui.toast(s.title .. " updated; the screen loads it within a minute or two", "success")
     end
     load_screen(false)
+    if tab:get() == 3 then load_comm(false) end
 end
 
 local function gh_update(id)
@@ -1826,6 +1827,7 @@ local function gh_update(id)
     end
     screen_cache = nil
     load_screen(false)
+    if tab:get() == 3 then load_comm(false) end
 end
 
 local function ask_gh(id)
@@ -1981,6 +1983,7 @@ local function printer_states()
 end
 
 local comm_hidden = 0  -- catalog entries left out as not for this printer
+local comm_updates = 0 -- installed catalog plugins with a newer version
 
 local INST_TEXT = {on = "Installed", off = "Installed (off)",
                    installing = "Installing...", removing = "Removing..."}
@@ -1990,12 +1993,14 @@ local function render_comm()
     for id in pairs(comm) do ids[#ids + 1] = id end
     table.sort(ids, function(a, b) return comm[a].title:lower() < comm[b].title:lower() end)
     local rows, todo, mine = {}, 0, 0
+    comm_updates = 0
     for _, id in ipairs(ids) do
         local r = comm[id]
         local state = r.state
         if comm_busy == id then state = r.present and "Removing..." or "Installing..." end
         if not r.present then todo = todo + 1
         elseif not r.elsewhere then mine = mine + 1 end
+        if r.upd then comm_updates = comm_updates + 1 end
         rows[#rows + 1] = {key = id, r.title, r.kind == "printer" and "Printer" or "HelixScreen",
                            owner_label(r.k), state}
     end
@@ -2046,6 +2051,17 @@ load_comm = function(do_refresh)
                 -- Installed another way: listed too, but managed where it
                 -- was installed (a tap says where).
                 r.elsewhere = not r.mine
+                -- However it was installed, a newer version is offered here
+                -- too: the update its own tab runs.
+                local s = kind == "screen" and screen[k.id] or nil
+                local p = kind == "printer" and r.name and plugins[r.name] or nil
+                if s and s.state == "Update" then
+                    r.upd = "screen"
+                    r.state = "Update " .. tostring(s.latest or "")
+                elseif p and p.update and backend ~= paxx then
+                    r.upd = "printer"
+                    r.state = "Update " .. tostring(p.update.to)
+                end
                 rows[k.id] = r
             elseif not r.mine and (not for_firmware(k) or not has_required(k, objs)
                                    or (kind == "printer" and backend and not r.name)) then
@@ -2097,6 +2113,7 @@ load_comm = function(do_refresh)
     if not comm_busy then
         local line = string.format("%d to install", todo)
         if mine > 0 then line = line .. string.format(", %d installed here", mine) end
+        if comm_updates > 0 then line = line .. string.format(", %d to update", comm_updates) end
         if comm_hidden > 0 then line = line .. string.format(", %d not for this printer", comm_hidden) end
         if catalog_from ~= "GitHub" then line = line .. " (catalog: the " .. catalog_from .. " copy)" end
         if perr then line = line .. "; printer plugins: " .. tostring(perr) end
@@ -2446,7 +2463,11 @@ function ask_community(id)
         helix.ui.toast(why, "warning")
         return
     end
-    if r.elsewhere then
+    if r.upd == "screen" then
+        ask_screen_update(id)
+    elseif r.upd == "printer" then
+        ask_sw_update(r.name)
+    elseif r.elsewhere then
         local where = r.kind == "screen" and "the HelixScreen tab"
             or (backend == paxx and "the Updates tab" or "the Software tab")
         helix.ui.toast(r.title .. " was installed another way, not from this tab. It updates in " .. where
@@ -2479,7 +2500,7 @@ function ask_screen_update(id)
         return
     end
     if not s.entry then
-        helix.ui.toast(s.title .. " was installed by hand, not from the Community tab, and names no update source,"
+        helix.ui.toast(s.title .. " was installed by hand, not from the Get Plugins tab, and names no update source,"
             .. " so it can't be updated here. Update it the way it was installed.", "info")
         return
     end
@@ -2624,6 +2645,7 @@ function ask_sw_update(name)
             local to = p.update.to
             local failed = sw_run({name})
             load()
+            if tab:get() == 3 then load_comm(false) end
             if failed == 0 then
                 helix.ui.toast(p.title .. " updated to " .. to, "success")
                 offer_klipper_restart(p.title .. " " .. to)
@@ -2837,6 +2859,9 @@ helix.ui.on("tab_community", function()
     if not (backend or on_kiln) then return end
     tab:set(3)
     comm_status:set("Reading the catalog...")
+    -- Updates shown here come from the HelixScreen and Software tabs' data.
+    if next(screen) == nil then load_screen(false) end
+    if backend and backend ~= paxx and next(plugins) == nil then load() end
     load_comm(false)
 end)
 helix.ui.on("tab_settings", function()
