@@ -1911,17 +1911,18 @@ local function render_comm()
     local ids = {}
     for id in pairs(comm) do ids[#ids + 1] = id end
     table.sort(ids, function(a, b) return comm[a].title:lower() < comm[b].title:lower() end)
-    local rows, todo = {}, 0
+    local rows, todo, mine = {}, 0, 0
     for _, id in ipairs(ids) do
         local r = comm[id]
         local state = r.state
         if comm_busy == id then state = r.present and "Removing..." or "Installing..." end
-        if not r.present then todo = todo + 1 end
+        if not r.present then todo = todo + 1
+        elseif not r.elsewhere then mine = mine + 1 end
         rows[#rows + 1] = {key = id, r.title, r.kind == "printer" and "Printer" or "HelixScreen",
                            owner_label(r.k), state}
     end
     comm_list:set_rows(rows)
-    return todo, #ids - todo
+    return todo, mine
 end
 
 load_comm = function(do_refresh)
@@ -1962,8 +1963,10 @@ load_comm = function(do_refresh)
                 known_state = pset ~= nil
             end
             if r.present then
-                -- Installed another way: managed where it was installed.
-                if r.mine then rows[k.id] = r end
+                -- Installed another way: listed too, but managed where it
+                -- was installed (a tap says where).
+                r.elsewhere = not r.mine
+                rows[k.id] = r
             else
                 if r.mine and known_state and not waiting then
                     records[k.id] = nil
@@ -2357,7 +2360,12 @@ function ask_community(id)
         helix.ui.toast(why, "warning")
         return
     end
-    if r.present then
+    if r.elsewhere then
+        local where = r.kind == "screen" and "the HelixScreen tab"
+            or (backend == paxx and "the Updates tab" or "the Software tab")
+        helix.ui.toast(r.title .. " was installed another way, not from this tab. It updates in " .. where
+            .. "; remove it the way it was installed.", "info")
+    elseif r.present then
         ask_comm_remove(r)
     elseif r.can then
         ask_comm_install(r)

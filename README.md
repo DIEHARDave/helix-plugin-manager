@@ -129,7 +129,7 @@ The Software tab also shows which printer plugins have an update in Moonraker's 
 
 ### Community tab
 
-Every printer gets a **Community** tab, the last one: the catalog in [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)). It lists the plugins that aren't installed, with **Install**, and the ones installed from this tab, with **Remove**. A plugin installed some other way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) isn't listed there: remove it the way it was installed (on Zmod `DISABLE_PLUGIN`, on the T1 FLSUN_Updater's PLUGINS window, on the U1 its `uninstall.sh`).
+Every printer gets a **Community** tab, the last one: the catalog in [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)). It lists every plugin in the catalog: the ones that aren't installed, with **Install**, and the installed ones, as **Installed**. Tap one installed from this tab to **Remove** it. A plugin installed some other way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) is listed as Installed too, but a tap only says where it is managed: remove it the way it was installed (on Zmod `DISABLE_PLUGIN`, on the T1 FLSUN_Updater's PLUGINS window, on the U1 its `uninstall.sh`).
 
 Once installed, a plugin is listed, turned on and off and updated in its own tab, by its kind:
 
