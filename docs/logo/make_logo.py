@@ -1,4 +1,4 @@
-"""Generate the Printer Plugins for HelixScreen (helix-plugin-manager) logos.
+"""Generate the Helix Plugins Manager for HelixScreen (helix-plugin-manager) logos.
 
 Usage: python make_logo.py Poppins-Bold.ttf OUTPUT_DIR [CHROME]
 
@@ -34,7 +34,7 @@ DARK_TEXT = "#eef2f6"
 SCREEN = "#0d141c"     # the display, off-black like HelixScreen's dark theme
 BLUE = "#1d8fe0"       # HelixScreen's blue (the left of its ring)
 BLUE_D = "#11609e"
-TITLE = "<title>Printer Plugins for HelixScreen (helix-plugin-manager)</title>"
+TITLE = "<title>Helix Plugins Manager for HelixScreen (helix-plugin-manager)</title>"
 LOGO_W, LOGO_H, MARK = 1018, 400, 400
 
 

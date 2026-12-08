@@ -20,7 +20,7 @@
     {
       "id": "plugin-manager",
       "kind": "screen",
-      "title": "Printer Plugins",
+      "title": "Helix Plugins Manager",
       "repo": "DIEHARDave/helix-plugin-manager",
       "path": "plugin-manager",
       "entry": "helix-plugin-manager",

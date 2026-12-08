@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Check catalog.json and write plugin-manager/known_plugins.lua from it.
 
-catalog.json (repository root) is the catalog. Printer Plugins downloads it
+catalog.json (repository root) is the catalog. Helix Plugins Manager downloads it
 from the main branch, so a plugin added there reaches every screen without
-a new Printer Plugins release. known_plugins.lua is the copy bundled with
+a new Helix Plugins Manager release. known_plugins.lua is the copy bundled with
 the plugin, used until the first download and when GitHub can't be reached.
 
 Run after every change to catalog.json, and commit both files:
@@ -34,7 +34,8 @@ NAME = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 PATH = re.compile(r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
 FEATURE = re.compile(r"^[a-z0-9_]{1,32}$")
 KEYS = ["id", "kind", "title", "repo", "path", "entry", "about", "printer", "printer_old", "with",
-        "channel", "community", "requires", "needs", "note"]
+        "channel", "community", "firmware", "requires", "needs", "note"]
+FIRMWARE = ("zmod", "flsun", "u1", "kiln", "klipper")
 OBJECT = re.compile(r"^[A-Za-z0-9_. -]{1,64}$")
 
 
@@ -90,6 +91,9 @@ def check_entry(e):
         bad.append('channel: "stable" or "dev"')
     if "community" in e and not isinstance(e["community"], bool):
         bad.append("community: true or false")
+    if "firmware" in e and not (isinstance(e["firmware"], list) and e["firmware"]
+                                and all(f in FIRMWARE for f in e["firmware"])):
+        bad.append(f"firmware: a list of some of {FIRMWARE}")
     if "requires" in e:
         r = e["requires"]
         if not (isinstance(r, dict) and r and set(r) <= {"all", "any"}
@@ -141,7 +145,7 @@ def render(cat):
     out = [
         "-- GENERATED from catalog.json by tools/make_catalog.py: do not edit by hand.",
         "--",
-        "-- The catalog bundled with Printer Plugins. The plugin downloads",
+        "-- The catalog bundled with Helix Plugins Manager. The plugin downloads",
         "-- catalog.json from the main branch and uses that instead; this copy is",
         "-- for the first start and for screens that can't reach GitHub.",
         "",

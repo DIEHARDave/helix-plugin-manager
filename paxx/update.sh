@@ -1,5 +1,5 @@
 #!/bin/bash
-# Install or update Printer Plugins for HelixScreen on the Snapmaker U1
+# Install or update Helix Plugins Manager for HelixScreen on the Snapmaker U1
 # (paxx12's Extended Firmware, HelixScreen screen). The U1 has no git and
 # its Moonraker has no update manager, so this downloads the code from
 # GitHub, puts it in place of the installed copy and runs install.sh again.
@@ -140,7 +140,7 @@ main() {
         else
             sync_screen
         fi
-        msg "Printer Plugins ${version} installed. The screen loads it within a minute or two."
+        msg "Helix Plugins Manager ${version} installed. The screen loads it within a minute or two."
     else
         printf '\033[1;31mERROR:\033[0m %s\n' "install.sh failed; putting ${installed:-the previous copy} back" >&2
         rm -rf "$repo_dir"

@@ -6,7 +6,7 @@
         flex_flow="column" style_flex_main_place="center" style_flex_cross_place="center" scrollable="false">
     <event_cb trigger="clicked" callback="plugin_event" user_data="plugin-manager__open"/>
     <icon name="plugin-manager__glyph" src="plugin-manager__icon" size="md" variant="secondary"/>
-    <text_small name="plugin-manager__tile_title" text="Printer Plugins"/>
+    <text_small name="plugin-manager__tile_title" text="Helix Plugins Manager"/>
     <text_xs name="plugin-manager__tile_line" bind_text="plugin-manager__tile_line"/>
   </view>
 </component>

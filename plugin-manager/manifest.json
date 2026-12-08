@@ -1,6 +1,6 @@
 {
   "id": "plugin-manager",
-  "name": "Printer Plugins",
+  "name": "Helix Plugins Manager",
   "version": "0.4.2",
   "author": "DIEHARDave",
   "description": "Lists the printer's plugins (Zmod, FLSUN_Updater, Snapmaker U1 Firmware Config) and turns them on or off from the screen; updates and installs HelixScreen plugins. HelixScreen itself is never listed.",
@@ -14,7 +14,7 @@
   "widgets": [
     {
       "id": "plugin-manager__tile",
-      "name": "Printer Plugins",
+      "name": "Helix Plugins Manager",
       "component": "plugin-manager__tile",
       "icon": "plugin-manager__icon",
       "description": "How many printer plugins are on; tap to turn plugins on or off",

@@ -1,4 +1,4 @@
--- Printer Plugins for HelixScreen.
+-- Helix Plugins Manager for HelixScreen.
 --
 -- Lists the printer's plugins and turns them on or off, through whatever
 -- manages plugins on this printer. One backend per plugin system:
@@ -682,7 +682,7 @@ function ask_switch(p)
     local name = p.name
     local enable = not p.enabled
     if name == SELF and not enable then
-        helix.ui.toast("This is the Printer Plugins screen itself: turn it off in the web UI's PLUGINS window", "warning")
+        helix.ui.toast("This is the Helix Plugins Manager screen itself: turn it off in the web UI's PLUGINS window", "warning")
         return
     end
     local msg
@@ -814,7 +814,7 @@ load_updates = function()
         upd_job = {}
         upd_ready = false
         render_updates()
-        upd_status:set("Updates: this needs Printer Plugins 0.3 on the printer side; run its paxx/update.sh as root ("
+        upd_status:set("Updates: this needs Helix Plugins Manager 0.3 on the printer side; run its paxx/update.sh as root ("
                        .. tostring(err) .. ")")
         update_poll()
         return
@@ -1173,7 +1173,7 @@ end
 
 local function gh_err_text(err)
     if gh_err_state(err) == "Allow http" then
-        return "allow Printer Plugins' http permission in Settings > Plugins to reach GitHub"
+        return "allow Helix Plugins Manager's http permission in Settings > Plugins to reach GitHub"
     end
     return tostring(err)
 end
@@ -1182,7 +1182,7 @@ end
 --
 -- catalog.json in this plugin's repository is the catalog. It is read from
 -- the main branch, so a plugin added there shows on every screen without a
--- new release of Printer Plugins. It is read when the Community or
+-- new release of Helix Plugins Manager. It is read when the Community or
 -- HelixScreen tab loads (once per start; Refresh reads it again) and at
 -- each scheduled update check. The last good copy is kept in Moonraker's
 -- database for the next start; with neither, the bundled known_plugins.lua.
@@ -1190,7 +1190,7 @@ end
 -- tools/make_catalog.py applies: names that reach a G-code command or a
 -- path must be plain names. An entry this version can't handle (a kind it
 -- doesn't know, or one that "needs" a feature it lacks) is left out, so an
--- older Printer Plugins never offers what it can't install.
+-- older Helix Plugins Manager never offers what it can't install.
 
 local CATALOG_URL = GH_RAW .. "DIEHARDave/helix-plugin-manager/main/catalog.json"
 local CATALOG_FORMAT = 1
@@ -1216,12 +1216,12 @@ local function catalog_entry(e)
     if not id_ok(e.id) then return nil, "bad id" end
     local kind = e.kind == nil and "screen" or e.kind
     if kind ~= "screen" and kind ~= "printer" then
-        return nil, "kind " .. tostring(kind) .. " needs a newer Printer Plugins"
+        return nil, "kind " .. tostring(kind) .. " needs a newer Helix Plugins Manager"
     end
     if e.needs ~= nil then
         if type(e.needs) ~= "table" then return nil, "bad needs" end
         for _, f in pairs(e.needs) do
-            if not FEATURES[f] then return nil, "needs " .. tostring(f) .. " (a newer Printer Plugins)" end
+            if not FEATURES[f] then return nil, "needs " .. tostring(f) .. " (a newer Helix Plugins Manager)" end
         end
     end
     if not (type(e.repo) == "string" and #e.repo <= 128 and e.repo:match("^[%w%._%-]+/[%w%._%-]+$")) then
@@ -1291,6 +1291,17 @@ local function catalog_entry(e)
         if type(e.community) ~= "boolean" then return nil, "bad community" end
         k.community = e.community
     end
+    if e.firmware ~= nil then
+        -- The firmware the entry is offered on: zmod, flsun, u1, kiln, or
+        -- klipper (any other Klipper printer). Names this version doesn't
+        -- know are kept: they simply never match.
+        if type(e.firmware) ~= "table" or #e.firmware == 0 then return nil, "bad firmware" end
+        k.firmware = {}
+        for _, f in ipairs(e.firmware) do
+            if not (type(f) == "string" and f:match("^[a-z0-9_]+$") and #f <= 32) then return nil, "bad firmware" end
+            k.firmware[#k.firmware + 1] = f
+        end
+    end
     if e.requires ~= nil then
         -- Klipper objects the printer must have for the entry to be
         -- offered: every one in "all", at least one in "any".
@@ -1308,7 +1319,7 @@ local function catalog_entry(e)
             end
         end
         for key in pairs(e.requires) do
-            if key ~= "all" and key ~= "any" then return nil, "requires." .. tostring(key) .. " needs a newer Printer Plugins" end
+            if key ~= "all" and key ~= "any" then return nil, "requires." .. tostring(key) .. " needs a newer Helix Plugins Manager" end
         end
     end
     return k
@@ -1322,6 +1333,25 @@ local function klipper_objects()
     local set = {}
     for _, o in ipairs(res.objects) do set[o] = true end
     return set
+end
+
+-- This printer's firmware, as an entry's "firmware" names it.
+local function firmware_id()
+    if on_kiln then return "kiln" end
+    if backend == zmod then return "zmod" end
+    if backend == flsun then return "flsun" end
+    if backend == paxx then return "u1" end
+    return "klipper"
+end
+
+-- Whether the entry is offered on this printer's firmware.
+local function for_firmware(k)
+    if type(k.firmware) ~= "table" then return true end
+    local me = firmware_id()
+    for _, f in ipairs(k.firmware) do
+        if f == me then return true end
+    end
+    return false
 end
 
 -- Whether the printer has what the entry's "requires" asks for.
@@ -2017,7 +2047,7 @@ load_comm = function(do_refresh)
                 -- was installed (a tap says where).
                 r.elsewhere = not r.mine
                 rows[k.id] = r
-            elseif not r.mine and (not has_required(k, objs)
+            elseif not r.mine and (not for_firmware(k) or not has_required(k, objs)
                                    or (kind == "printer" and backend and not r.name)) then
                 -- Not for this printer (it lacks what the entry requires,
                 -- or there is no install of it for this firmware).
@@ -2199,7 +2229,7 @@ local function comm_install(id, also)
     -- Install dialog already asked about them.
     if r.kind == "printer" and r.k.with then
         local ok, merr = helix.moonraker.upload("config", "helixscreen/" .. id .. ".screen-offered",
-            "Printer Plugins asked about the screen plugins.\n")
+            "Helix Plugins Manager asked about the screen plugins.\n")
         if not ok then helix.log.info("screen-offered " .. id .. ": " .. tostring(merr)) end
     end
     local progress = function(t) comm_status:set(r.title .. ": " .. t) end
@@ -2385,7 +2415,7 @@ end
 
 local function ask_comm_remove(r)
     if r.id == "plugin-manager" then
-        helix.ui.toast("Printer Plugins can't remove itself from here", "info")
+        helix.ui.toast("Helix Plugins Manager can't remove itself from here", "info")
         return
     end
     local how
@@ -2717,9 +2747,9 @@ local function auto_check()
         end
     end
     if #new == 1 then
-        helix.ui.toast(new[1].title .. " " .. new[1].latest .. " is available: Printer Plugins > HelixScreen", "info")
+        helix.ui.toast(new[1].title .. " " .. new[1].latest .. " is available: Helix Plugins Manager > HelixScreen", "info")
     elseif #new > 1 then
-        helix.ui.toast(#new .. " HelixScreen plugin updates: Printer Plugins > HelixScreen", "info")
+        helix.ui.toast(#new .. " HelixScreen plugin updates: Helix Plugins Manager > HelixScreen", "info")
     end
 end
 

@@ -1,4 +1,4 @@
-# Printer Plugins for HelixScreen: the Snapmaker U1 bridge.
+# Helix Plugins Manager for HelixScreen: the Snapmaker U1 bridge.
 #
 # A Moonraker component for paxx12's Extended Firmware. Its Firmware Config
 # page (firmware-config.py, 127.0.0.1:9091) turns the firmware's extras on
@@ -75,7 +75,7 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 TITLES = {
     "lanetag-klipper": "LaneTag for Klipper",
     "printwarden-klipper": "PrintWarden",
-    "helix-plugin-manager": "Printer Plugins",
+    "helix-plugin-manager": "Helix Plugins Manager",
 }
 LATEST_TTL = 1800  # seconds a GitHub "latest release" answer is kept
 # The Updates tab's channel (release or main). Outside the plugin folder,

@@ -1,9 +1,9 @@
-# Printer Plugins for HelixScreen: plugin updates on the Snapmaker U1.
+# Helix Plugins Manager for HelixScreen: plugin updates on the Snapmaker U1.
 #
 # Adds Firmware Config > Actions > Plugins > Update plugins. It runs, as
 # root, the update.sh of plugins kept in /home/lava/printer_data/<name>/
 # (snapmaker_u1/update.sh or paxx/update.sh): LaneTag for Klipper, LaneTag
-# for HelixScreen, Printer Plugins, and any other plugin laid out the same.
+# for HelixScreen, Helix Plugins Manager, and any other plugin laid out the same.
 #
 # From the web page it updates every such plugin to its latest release.
 # The screen's Updates tab (paxx_settings component, which runs as lava)
@@ -33,7 +33,7 @@ actions:
     items:
       helix-plugin-update:
         label: Update plugins
-        description: Updates every plugin in /home/lava/printer_data that has an update.sh (LaneTag for Klipper, LaneTag for HelixScreen, Printer Plugins) to its latest release. Runs in the background; the output is in /run/helix-plugin-update/log. Added by Printer Plugins for HelixScreen.
+        description: Updates every plugin in /home/lava/printer_data that has an update.sh (LaneTag for Klipper, LaneTag for HelixScreen, Helix Plugins Manager) to its latest release. Runs in the background; the output is in /run/helix-plugin-update/log. Added by Helix Plugins Manager for HelixScreen.
         confirm: true
         message: "Starting the plugin updates..."
         cmd:

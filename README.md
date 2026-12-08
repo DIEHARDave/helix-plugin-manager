@@ -1,19 +1,19 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/logo/helix-plugin-manager-logo-dark.png">
-    <img src="docs/logo/helix-plugin-manager-logo.png" alt="Printer Plugins for HelixScreen" width="520">
+    <img src="docs/logo/helix-plugin-manager-logo.png" alt="Helix Plugins Manager for HelixScreen" width="520">
   </picture>
 </p>
 
-# Printer Plugins for HelixScreen
+# Helix Plugins Manager for HelixScreen
 
 A HelixScreen screen plugin that lists the printer's plugins and turns them on or off from the touch screen.
 
 ![The plugin list on a Zmod AD5X](docs/screenshots/plugin-list-zmod.png)
 
-The **Printer Plugins** home tile, here on an FLSun T1, opens the list:
+The **Helix Plugins Manager** home tile, here on an FLSun T1, opens the list:
 
-![The Printer Plugins home tile on an FLSun T1](docs/screenshots/home-tile-t1.png)
+![The Helix Plugins Manager home tile on an FLSun T1](docs/screenshots/home-tile-t1.png)
 
 It works with the printer's own plugin manager:
 
@@ -71,7 +71,7 @@ Run `ENABLE_PLUGIN NAME=helix-plugin-manager` in the console, or set `helix-plug
 
 The home tile counts the settings that are on:
 
-![The Printer Plugins home tile on a Snapmaker U1](docs/screenshots/home-tile-u1.png)
+![The Helix Plugins Manager home tile on a Snapmaker U1](docs/screenshots/home-tile-u1.png)
 
 The list shows the settings on the Firmware Config page (web UI > Firmware Config), with each one's current option. Tap a setting to see its options, then tap one to change it. A setting that has a warning on the web page shows that warning first. Many changes restart Klipper or Moonraker; the screen reconnects and says when the change is done.
 
@@ -106,7 +106,7 @@ Each plugin's update comes from one of three places:
 - **Moonraker's update manager** (Zmod, FLSun T1, Kiln OS): for a plugin installed as a git clone with an `[update_manager]` entry (`machine.update.upgrade`). A clone with local changes is shown but not updated.
 - **`update.sh`** (Snapmaker U1): for a plugin installed by its update script (see Updates tab). A plugin listed in the HelixScreen tab is left out of the Updates tab.
 
-**Checks on a schedule.** While the screen runs, the HelixScreen plugins are checked a few minutes after it starts and then on the schedule set in Printer Plugins' settings (**Check HelixScreen plugins for updates**: every 6, 12 or 24 hours, or never; default 12 hours). A new version shows on the home tile ("1 update"), in the tab's title and as one message per version; the versions already announced are kept in Moonraker's database (namespace `helix_plugin_manager`), so a restart doesn't repeat them. The screen gives plugins no clock, so each restart checks again (one GitHub request per plugin).
+**Checks on a schedule.** While the screen runs, the HelixScreen plugins are checked a few minutes after it starts and then on the schedule set in Helix Plugins Manager's settings (**Check HelixScreen plugins for updates**: every 6, 12 or 24 hours, or never; default 12 hours). A new version shows on the home tile ("1 update"), in the tab's title and as one message per version; the versions already announced are kept in Moonraker's database (namespace `helix_plugin_manager`), so a restart doesn't repeat them. The screen gives plugins no clock, so each restart checks again (one GitHub request per plugin).
 
 **Installs by itself, if you want.** With **Install HelixScreen plugin updates by themselves** on (off by default), plugins that come from GitHub releases are updated after the check. Plugins updated through Moonraker's update manager or `update.sh` are only announced.
 
@@ -114,7 +114,7 @@ Each plugin's update comes from one of three places:
 
 An update entry wins over GitHub releases: a plugin installed as a git clone keeps updating that way. Moonraker can't write into an update manager's clone, so to switch such a plugin to GitHub releases, remove the clone and its link first (on Zmod: `DISABLE_PLUGIN`), then install it from the Community tab.
 
-Every folder in `config/helixscreen/plugins` is listed. A plugin copied in by hand whose manifest names no repository (and that isn't in the catalog) says **Installed by hand**: Printer Plugins can't update it, and a tap says why. A printer plugin's screen part (diehard-pushraker's, PrintWarden's) updates with the printer plugin: it shows that plugin's update entry, or **With printer plugin** where it has none here.
+Every folder in `config/helixscreen/plugins` is listed. A plugin copied in by hand whose manifest names no repository (and that isn't in the catalog) says **Installed by hand**: Helix Plugins Manager can't update it, and a tap says why. A printer plugin's screen part (diehard-pushraker's, PrintWarden's) updates with the printer plugin: it shows that plugin's update entry, or **With printer plugin** where it has none here.
 
 On Zmod and the FLSun T1 the first tab is **Software**: the printer's plugins. HelixScreen plugins are managed here, not as printer plugins: one that still has its own update entry from an old git-clone install is listed only in the HelixScreen tab, not in Software. This plugin is in both, so it can be turned off in Software.
 
@@ -131,7 +131,7 @@ The Software tab also shows which printer plugins have an update in Moonraker's 
 
 Every printer gets a **Community** tab, the last one: the catalog in [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)). It lists every plugin in the catalog: the ones that aren't installed, with **Install**, and the installed ones, as **Installed**. Tap one installed from this tab to **Remove** it. A plugin installed some other way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) is listed as Installed too, but a tap only says where it is managed: remove it the way it was installed (on Zmod `DISABLE_PLUGIN`, on the T1 FLSUN_Updater's PLUGINS window, on the U1 its `uninstall.sh`).
 
-A plugin that isn't for this printer is left out (the status line counts them as "not for this printer"): a printer plugin with no install for this printer's firmware (no `printer` name for it), and an entry whose `requires` names Klipper objects the printer doesn't have. Installed plugins are always listed.
+A plugin that isn't for this printer is left out (the status line counts them as "not for this printer"): a printer plugin with no install for this printer's firmware (no `printer` name for it), an entry whose `firmware` doesn't name this printer's, and an entry whose `requires` names Klipper objects the printer doesn't have. Installed plugins are always listed.
 
 Once installed, a plugin is listed, turned on and off and updated in its own tab, by its kind:
 
@@ -172,7 +172,7 @@ A plugin installed as a git clone with an update entry is matched to its entry i
 
 #### The catalog
 
-[`catalog.json`](catalog.json) is the catalog. Printer Plugins downloads it from the `main` branch, so **a plugin added there shows on every screen without a new Printer Plugins release**. It is read when the Community or HelixScreen tab opens (once per start; **Refresh** reads it again) and at each scheduled update check. The last good copy is kept in Moonraker's database for the next start; with neither, the copy bundled with the plugin ([`plugin-manager/known_plugins.lua`](plugin-manager/known_plugins.lua), generated from `catalog.json`) is used. The Community tab's status line says when it isn't using GitHub's copy.
+[`catalog.json`](catalog.json) is the catalog. Helix Plugins Manager downloads it from the `main` branch, so **a plugin added there shows on every screen without a new Helix Plugins Manager release**. It is read when the Community or HelixScreen tab opens (once per start; **Refresh** reads it again) and at each scheduled update check. The last good copy is kept in Moonraker's database for the next start; with neither, the copy bundled with the plugin ([`plugin-manager/known_plugins.lua`](plugin-manager/known_plugins.lua), generated from `catalog.json`) is used. The Community tab's status line says when it isn't using GitHub's copy.
 
 After editing `catalog.json`, run `python tools/make_catalog.py`: it checks every entry and writes `known_plugins.lua`. Commit both.
 
@@ -196,12 +196,13 @@ After editing `catalog.json`, run `python tools/make_catalog.py`: it checks ever
 | `printer_old` | Kind `"printer"` only, optional: the names it had before a rename, same keys as `printer`. An install still under the old name counts as installed. |
 | `channel` | Kind `"printer"`, Zmod: the update entry's channel, `"stable"` (default: release tags) or `"dev"` (every commit on main). |
 | `community` | `false`: not offered on the Community tab (the entry still decides where the plugin is listed once installed). |
-| `with` | Kind `"printer"`: ids of `"screen"` entries that Install offers too. They stay separate plugins. Before installing, Printer Plugins writes `config/helixscreen/<id>.screen-offered`, so a printer installer that also installs the screen plugins skips them. |
-| `requires` | Optional: Klipper objects the printer must have for the entry to be offered, as `printer.objects.list` names them (`"AFC"`, `"temperature_sensor chamber"`). `{"all": [...]}`: every one; `{"any": [...]}`: at least one; both may be given. If Klipper can't be asked, nothing is left out. Printer Plugins 0.4.2 and older ignore it and offer the entry everywhere. |
-| `needs` | Features of Printer Plugins the entry needs. An older Printer Plugins that lacks one leaves the entry out instead of offering what it can't install. None are defined yet. |
-| `note` | A remark for people reading the file; Printer Plugins ignores it. |
+| `with` | Kind `"printer"`: ids of `"screen"` entries that Install offers too. They stay separate plugins. Before installing, Helix Plugins Manager writes `config/helixscreen/<id>.screen-offered`, so a printer installer that also installs the screen plugins skips them. |
+| `firmware` | Optional: offer the entry only on these printers: `"zmod"`, `"flsun"` (FLSun T1 with FLSUN_Updater), `"u1"` (Snapmaker U1), `"kiln"` (Kiln OS), `"klipper"` (any other Klipper printer). Leave it out for a plugin that works on any Klipper printer. Helix Plugins Manager 0.4.2 and older ignore it. |
+| `requires` | Optional: Klipper objects the printer must have for the entry to be offered, as `printer.objects.list` names them (`"AFC"`, `"temperature_sensor chamber"`). `{"all": [...]}`: every one; `{"any": [...]}`: at least one; both may be given. If Klipper can't be asked, nothing is left out. Helix Plugins Manager 0.4.2 and older ignore it and offer the entry everywhere. |
+| `needs` | Features of Helix Plugins Manager the entry needs. An older Helix Plugins Manager that lacks one leaves the entry out instead of offering what it can't install. None are defined yet. |
+| `note` | A remark for people reading the file; Helix Plugins Manager ignores it. |
 
-Printer Plugins checks every downloaded entry before using it: names that reach a G-code command or a file path must be plain names (letters, digits, `.`, `_`, `-`), and an entry with a `kind` this version doesn't know is left out. A change to the file's layout that older versions can't read gets a new `format` number; older versions then keep the copy they have.
+Helix Plugins Manager checks every downloaded entry before using it: names that reach a G-code command or a file path must be plain names (letters, digits, `.`, `_`, `-`), and an entry with a `kind` this version doesn't know is left out. A change to the file's layout that older versions can't read gets a new `format` number; older versions then keep the copy they have.
 
 ### Install on the U1
 
@@ -223,8 +224,8 @@ It does nothing when the latest release is already installed (`FORCE=1` installs
 
 ## Then, on the screen
 
-1. Go to **Settings > Plugins > Printer Plugins** and turn it on. The plugin asks for the G-code and Moonraker permissions.
-2. Open the list from the plugin's settings, or add the **Printer Plugins** home tile.
+1. Go to **Settings > Plugins > Helix Plugins Manager** and turn it on. The plugin asks for the G-code and Moonraker permissions.
+2. Open the list from the plugin's settings, or add the **Helix Plugins Manager** home tile.
 
 ## Permissions
 

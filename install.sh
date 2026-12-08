@@ -1,5 +1,5 @@
 #!/bin/sh
-# Printer Plugins for HelixScreen: install from this clone.
+# Helix Plugins Manager for HelixScreen: install from this clone.
 #
 # HelixScreen loads plugins from <Moonraker config>/helixscreen/plugins/<id>/.
 # This links helixscreen/plugins/plugin-manager to the clone's
@@ -24,7 +24,7 @@
 #       and the action: run this again.
 #
 # Running it again is safe. Then turn the plugin on in HelixScreen:
-# Settings > Plugins > Printer Plugins.
+# Settings > Plugins > Helix Plugins Manager.
 
 set -eu
 
@@ -95,7 +95,7 @@ if [ "$PLATFORM" = paxx ]; then
     if [ ! -f "$CFG" ]; then
         mkdir -p "$(dirname "$CFG")"
         printf '%s
-' "# Printer Plugins for HelixScreen: Firmware Config settings on the screen."             "# Removed by $REPO/uninstall.sh." "[paxx_settings]" > "$CFG"
+' "# Helix Plugins Manager for HelixScreen: Firmware Config settings on the screen."             "# Removed by $REPO/uninstall.sh." "[paxx_settings]" > "$CFG"
         chown lava:lava "$CFG" 2>/dev/null || true
         CHANGED=yes
     fi
@@ -117,4 +117,4 @@ if [ "$PLATFORM" = paxx ]; then
         /etc/init.d/S61moonraker restart >/dev/null 2>&1 || msg "restart Moonraker yourself: /etc/init.d/S61moonraker restart"
     fi
 fi
-msg "installed ($PLATFORM). Turn it on in HelixScreen: Settings > Plugins > Printer Plugins"
+msg "installed ($PLATFORM). Turn it on in HelixScreen: Settings > Plugins > Helix Plugins Manager"

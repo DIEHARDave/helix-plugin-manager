@@ -1,5 +1,5 @@
 #!/bin/sh
-# Printer Plugins for HelixScreen: remove the link install.sh made.
+# Helix Plugins Manager for HelixScreen: remove the link install.sh made.
 # DISABLE_PLUGIN NAME=helix-plugin-manager runs this (Zmod and
 # FLSUN_Updater). On the Snapmaker U1 (run it as root) it also removes the
 # paxx_settings component and its config, and restarts Moonraker. The
