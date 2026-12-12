@@ -140,7 +140,7 @@ local updates = {}   -- U1: name -> {name, title, installed, latest, update}
 local upd_job = {}   -- U1: the last plugin update (server.paxx_settings.updates job)
 local upd_ready = false
 local my_update = nil  -- U1: the update this screen started: {name=, started_after=}
-local choose_mode = nil  -- what the options overlay shows: "paxx" (a U1 setting) or "sw" (update or switch)
+local choose_mode = nil  -- what the options overlay shows: "paxx" (a U1 setting), "sw" (update or switch) or "screen" (settings or update)
 
 local function protected(name)
     return PROTECTED[name:lower()] == true
@@ -729,8 +729,16 @@ function open_chooser(p)
 end
 
 function ask_option(value)
-    local p = choosing and plugins[choosing]
     if chooser then chooser.close() end
+    if choose_mode == "screen" then
+        if value == "settings" then
+            open_plugin_settings(choosing)
+        elseif value == "update" then
+            ask_screen_update(choosing, true)
+        end
+        return
+    end
+    local p = choosing and plugins[choosing]
     if choose_mode == "sw" then
         if not p or backend == paxx then return end
         if value == "update" then ask_sw_update(p.name) else ask_switch(p) end
@@ -980,7 +988,7 @@ local scr_loading = false
 local scr_list = helix.ui.table("screen", {
     columns = {{title = "Plugin", width = 34}, {title = "Installed", width = 28},
                {title = "Latest", width = 16}, {title = ""}},
-    on_activate = function(key) ask_screen_update(key) end,
+    on_activate = function(key) open_screen_menu(key) end,
 })
 
 -- s: a screen plugin ({id, updates = manifest "updates" or nil});
@@ -1618,15 +1626,20 @@ local function read_screen_plugins()
     for _, d in ipairs(res.dirs or {}) do
         local id = d.dirname
         if type(id) == "string" and id:sub(1, 1) ~= "." then
-            local title, version, updates = id, "", nil
+            local title, version, updates, has_settings = id, "", nil, false
             local text = helix.moonraker.download("config", SCREEN_DIR .. "/" .. id .. "/manifest.json")
             local m = text and helix.json.decode(text)
             if type(m) == "table" then
                 title = type(m.name) == "string" and m.name or id
                 version = type(m.version) == "string" and m.version or ""
                 updates = type(m.updates) == "table" and m.updates or nil
+                -- What Settings > Plugins opens for it: a settings_overlay
+                -- component, else the screen generated from `settings`.
+                has_settings = (type(m.settings_overlay) == "string" and m.settings_overlay ~= "")
+                    or (type(m.settings) == "table" and #m.settings > 0)
             end
             found[id] = {id = id, title = title, version = version, entry = nil, updates = updates,
+                         has_settings = has_settings,
                          installed = version ~= "" and ("v" .. version:gsub("^v", "")) or "",
                          latest = "", state = "Installed by hand", can = false}
         end
@@ -1830,7 +1843,8 @@ local function gh_update(id)
     if tab:get() == 3 then load_comm(false) end
 end
 
-local function ask_gh(id)
+-- direct: the user already picked Update in the row's menu, so no second question.
+local function ask_gh(id, direct)
     local s = screen[id]
     if s.state ~= "Update" and s.state ~= "Install" then
         if s.gh_err then
@@ -1843,6 +1857,10 @@ local function ask_gh(id)
     local why = screen_refuse_reason()
     if why then
         helix.ui.toast(why, "warning")
+        return
+    end
+    if direct then
+        gh_update(id)
         return
     end
     local verb = s.missing and "Install" or "Update"
@@ -2464,7 +2482,7 @@ function ask_community(id)
         return
     end
     if r.upd == "screen" then
-        ask_screen_update(id)
+        open_screen_menu(id)
     elseif r.upd == "printer" then
         ask_sw_update(r.name)
     elseif r.elsewhere then
@@ -2483,7 +2501,7 @@ function ask_community(id)
     end
 end
 
-function ask_screen_update(id)
+function ask_screen_update(id, direct)
     local s = screen[id]
     if not s then return end
     if s.off_entry then
@@ -2491,7 +2509,7 @@ function ask_screen_update(id)
         return
     end
     if s.gh and not s.entry then
-        ask_gh(id)
+        ask_gh(id, direct)
         return
     end
     if not s.entry and printer_names(id) then
@@ -2521,6 +2539,10 @@ function ask_screen_update(id)
         helix.ui.toast(why, "warning")
         return
     end
+    if direct then
+        screen_update(id)
+        return
+    end
     helix.ui.confirm("Update " .. s.title .. "?",
         "Moonraker's update manager updates " .. s.entry .. " from " .. s.installed .. " to " .. s.latest
         .. ". The screen then loads the new version; a plugin that asks for a new permission waits for you in Settings > Plugins.", {
@@ -2528,6 +2550,50 @@ function ask_screen_update(id)
         confirm_text = "Update",
         on_confirm = function() screen_update(id) end,
     })
+end
+
+-- Opens a screen plugin's own settings, as Settings > Plugins does.
+-- helix.ui.open_settings is new in HelixScreen (prestonbrown/helixscreen,
+-- feat/plugin-open-settings); an older screen gets the way there instead.
+function open_plugin_settings(id)
+    local s = screen[id]
+    if not s then return end
+    local open = helix.ui.open_settings
+    if type(open) ~= "function" then
+        helix.ui.toast(s.title .. ": open its settings in Settings > Plugins. This HelixScreen can't open them from here.", "info")
+        return
+    end
+    if not open(id) then
+        helix.ui.toast(s.title .. " is off: turn it on in Settings > Plugins first", "info")
+    end
+end
+
+-- A tap on an installed screen plugin (HelixScreen tab, or Get Plugins when
+-- it has an update): its settings, its update, or a menu with both.
+function open_screen_menu(id)
+    local s = screen[id]
+    if not s then return end
+    local settings = s.has_settings and not s.missing
+    local update = s.state == "Update"
+    if settings and not update then
+        open_plugin_settings(id)
+        return
+    end
+    if not settings then
+        ask_screen_update(id)
+        return
+    end
+    choose_mode = "screen"
+    choosing = id
+    choose_title:set(s.title)
+    choose_text:set(s.installed .. " installed, " .. s.latest .. " available.")
+    options:set_rows({{key = "settings", "Settings", ""},
+                      {key = "update", "Update to " .. s.latest, ""}})
+    if not (chooser and chooser.is_open()) then
+        chooser = helix.ui.overlay("plugin-manager__choose", {
+            on_close = function() chooser = nil end,
+        })
+    end
 end
 
 -- ---------- Software tab: plugin updates (Zmod, FLSUN_Updater) ----------

@@ -98,7 +98,7 @@ Anything on your network that can reach Firmware Config can already run its acti
 
 ### HelixScreen tab
 
-Every printer except a plain Klipper one gets a **HelixScreen** tab: the HelixScreen plugins in `config/helixscreen/plugins/`, the version each one's `manifest.json` gives, the latest version and whether an update is waiting. Plugins to install are in the Get Plugins tab. **Refresh** asks GitHub again. Tap a plugin to update it; the screen loads the new version within a minute or two.
+Every printer except a plain Klipper one gets a **HelixScreen** tab: the HelixScreen plugins in `config/helixscreen/plugins/`, the version each one's `manifest.json` gives, the latest version and whether an update is waiting. Plugins to install are in the Get Plugins tab. **Refresh** asks GitHub again. Tap a plugin to open its settings, the same page as Settings > Plugins > (plugin) > Settings. When it has an update, the tap shows a menu instead: **Settings**, or **Update to vX.Y.Z**, which updates it at once. A plugin without settings goes straight to its update. The screen loads the new version within a minute or two. Opening the settings needs a HelixScreen with `helix.ui.open_settings` (proposed upstream); an older HelixScreen says where to find them instead. A plugin that is off says to turn it on in Settings > Plugins first.
 
 Each plugin's update comes from one of three places:
 
@@ -129,7 +129,7 @@ The Software tab also shows which printer plugins have an update in Moonraker's 
 
 ### Get Plugins tab
 
-Every printer gets a **Get Plugins** tab, the last one: the catalog in [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)). It lists every plugin in the catalog: the ones that aren't installed, with **Install**, and the installed ones, as **Installed**. Tap one installed from this tab to **Remove** it. A plugin installed some other way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) is listed as Installed too. When a newer version is out, any installed plugin shows **Update** here, however it was installed: the tap runs the same update as its own tab (HelixScreen, or Software on Zmod and the T1). Otherwise a tap only says where it is managed: remove it the way it was installed (on Zmod `DISABLE_PLUGIN`, on the T1 FLSUN_Updater's PLUGINS window, on the U1 its `uninstall.sh`).
+Every printer gets a **Get Plugins** tab, the last one: the catalog in [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)). It lists every plugin in the catalog: the ones that aren't installed, with **Install**, and the installed ones, as **Installed**. Tap one installed from this tab to **Remove** it. A plugin installed some other way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) is listed as Installed too. When a newer version is out, any installed plugin shows **Update** here, however it was installed: the tap does what a tap in its own tab does (HelixScreen: the Settings / Update menu; Software on Zmod and the T1: the update). Otherwise a tap only says where it is managed: remove it the way it was installed (on Zmod `DISABLE_PLUGIN`, on the T1 FLSUN_Updater's PLUGINS window, on the U1 its `uninstall.sh`).
 
 A plugin that isn't for this printer is left out (the status line counts them as "not for this printer"): a printer plugin with no install for this printer's firmware (no `printer` name for it), an entry whose `firmware` doesn't name this printer's, and an entry whose `requires` names Klipper objects the printer doesn't have. Installed plugins are always listed.
 

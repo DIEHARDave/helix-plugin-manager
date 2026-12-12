@@ -1,7 +1,9 @@
 <?xml version="1.0"?>
 <component>
   <!-- Snapmaker U1: the options of one Firmware Config setting (full-screen
-       overlay over the list). A row tap closes it and asks before the change. -->
+       overlay over the list). A row tap closes it and asks before the change.
+       Also the menu of a Software row (update or switch) and of a screen
+       plugin row (its settings or its update). -->
   <view extends="overlay_panel" title="Choose" bg_color="#card_bg">
     <lv_obj name="plugin-manager__choose_content"
             width="100%" flex_grow="1" style_pad_all="#space_md" style_pad_gap="#space_sm" flex_flow="column"
