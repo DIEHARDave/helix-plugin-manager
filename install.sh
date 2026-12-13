@@ -47,10 +47,12 @@ elif [ -d /opt/config/mod_data ]; then
     CONFIG_DIR=/opt/config
 else
     CONFIG_DIR="${PRINTER_DATA:-$HOME/printer_data}/config"
-    if [ -f "$CONFIG_DIR/flsun_plugins.cfg" ]; then
+    # The DeltaKit Updater's plugin choices (flsun_plugins.cfg before its
+    # DeltaKit rename)
+    if [ -f "$CONFIG_DIR/deltakit_plugins.cfg" ] || [ -f "$CONFIG_DIR/flsun_plugins.cfg" ]; then
         PLATFORM=flsun
     else
-        die "no Zmod, FLSUN_Updater or Snapmaker U1 Extended Firmware found: this plugin switches their plugins (on Kiln OS use Settings > Printer > Plugins)"
+        die "no Zmod, DeltaKit Updater or Snapmaker U1 Extended Firmware found: this plugin switches their plugins (on Kiln OS use Settings > Printer > Plugins)"
     fi
 fi
 [ -d "$CONFIG_DIR" ] || die "$CONFIG_DIR not found (set PRINTER_DATA or CONFIG_DIR)"
