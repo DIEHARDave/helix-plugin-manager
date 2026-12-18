@@ -1,9 +1,9 @@
 <?xml version="1.0"?>
 <component>
   <!-- The plugin list (full-screen overlay). A row tap asks, then runs
-       ENABLE_PLUGIN or DISABLE_PLUGIN; Zmod restarts Klipper after it; FLSUN_Updater installs or removes it in the background.
+       ENABLE_PLUGIN or DISABLE_PLUGIN; Zmod restarts Klipper after it; DeltaKit Updater installs or removes it in the background.
        Tabs: Software (System on the Snapmaker U1: Firmware Config; on Zmod
-       and FLSUN_Updater it also shows Moonraker updates, with Update all),
+       and DeltaKit Updater it also shows Moonraker updates, with Update all),
        Updates (U1 only: plugins with an update.sh), HelixScreen (updates for
        HelixScreen's own plugins) and Get Plugins (the catalog: install, and
        remove what was installed there). The tab bar shows once a plugin manager

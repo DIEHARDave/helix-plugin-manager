@@ -13,10 +13,10 @@
 --   ENABLE_PLUGIN / DISABLE_PLUGIN NAME=<name> switch it; both end with a
 --   FIRMWARE_RESTART, so switching waits for an idle printer.
 --
--- FLSUN_Updater (FLSun T1): its Moonraker component flsun_plugins answers
+-- DeltaKit Updater (FLSun T1): its Moonraker component deltakit (flsun_plugins before v0.11.0) answers
 --   server.flsun_plugins.list (each plugin: chosen yes/no and installed)
---   and server.flsun_plugins.set (writes the choice to flsun_plugins.cfg;
---   flsun_updater.service installs or removes it in the background, after
+--   and server.flsun_plugins.set (writes the choice to deltakit_plugins.cfg;
+--   deltakit-updater.service installs or removes it in the background, after
 --   any print).
 --
 -- Snapmaker U1 (paxx12's Extended Firmware): its Firmware Config page sets
@@ -37,7 +37,7 @@
 --   tab only points there. The HelixScreen tab works as on Zmod.
 --
 -- HelixScreen itself is never listed and never switched from here: that
--- would take the screen away. Zmod's PLUGINS menu and FLSUN_Updater's
+-- would take the screen away. Zmod's PLUGINS menu and DeltaKit Updater's
 -- PLUGINS window still can.
 
 local ZMOD_CONF_FILES = {
@@ -47,7 +47,7 @@ local ZMOD_CONF_FILES = {
     "mod_data/user.moonraker.conf",
 }
 local ZMOD_PLUGINS_CFG = "mod_data/plugins.cfg"
--- This plugin's own name in Zmod and FLSUN_Updater. It is listed but never
+-- This plugin's own name in Zmod and DeltaKit Updater. It is listed but never
 -- turned off from here: that would remove this screen plugin while it runs.
 -- The web UI's PLUGINS window (or DISABLE_PLUGIN) still can.
 local SELF = "helix-plugin-manager"
@@ -56,6 +56,7 @@ local SELF = "helix-plugin-manager"
 local PROTECTED = {
     helixscreen = true, ["helix-screen"] = true, helix = true,
     flsun_updater = true, ["flsun-updater"] = true,
+    deltakit_updater = true, ["deltakit-updater"] = true,
     -- Snapmaker U1 Firmware Config: the page itself, the screen, and what
     -- could lock you out (paxx_settings refuses them too)
     ["firmware-config"] = true, gui = true, ["firmware-upgrade-channel"] = true,
@@ -112,7 +113,7 @@ local has_u1_tab = helix.subject.int("has_u1_tab", 0)
 -- opens on the HelixScreen tab and has no Software tab.
 local has_tab0 = helix.subject.int("has_tab0", 1)
 local tab0_label = helix.subject.string("tab0_label", "Software")
--- Software tab (Zmod, FLSUN_Updater): plugins with an update in Moonraker's
+-- Software tab (Zmod, DeltaKit Updater): plugins with an update in Moonraker's
 -- update manager; the Update all button shows while there are any.
 local sw_updates = helix.subject.int("sw_updates", 0)
 local screen_tab_label = helix.subject.string("screen_tab_label", "HelixScreen")
@@ -293,20 +294,20 @@ function zmod.visible(p)
     return show_ghzserg ~= false or not p.zmod_own or p.enabled
 end
 
--- ---------- FLSUN_Updater ----------
+-- ---------- DeltaKit Updater ----------
 
 local flsun = {
-    label = "FLSUN_Updater",
+    label = "DeltaKit Updater",
     restarts_klipper = false,
-    hint = "Tap a plugin to install or remove it. FLSUN_Updater does it in the background, after any print.",
+    hint = "Tap a plugin to install or remove it. DeltaKit Updater does it in the background, after any print.",
 }
 
 function flsun.load()
     local res, err = rpc("server.flsun_plugins.list")
     if not res then
-        return nil, "FLSUN_Updater too old for this screen, update it (" .. tostring(err) .. ")"
+        return nil, "DeltaKit Updater too old for this screen, update it (" .. tostring(err) .. ")"
     end
-    if not res.ready then return nil, "FLSUN_Updater is still setting up; try again in a minute" end
+    if not res.ready then return nil, "DeltaKit Updater is still setting up; try again in a minute" end
     local found = {}
     for _, p in ipairs(res.plugins or {}) do
         if type(p.name) == "string" then
@@ -395,7 +396,7 @@ local function detect()
     -- Klipper answers an object it doesn't have with an empty table.
     local k = q and q.status and q.status.ad5x_plugins
     if type(k) == "table" and k.api_version ~= nil then return "kiln" end
-    -- Asking FLSUN_Updater itself also proves its endpoints are there.
+    -- Asking DeltaKit Updater itself also proves its endpoints are there.
     local f, ferr = rpc("server.flsun_plugins.list")
     if f then return flsun end
     local z, zerr = helix.moonraker.download("config", ZMOD_PLUGINS_CFG)
@@ -471,7 +472,7 @@ local screen_entries  -- update entries the HelixScreen tab lists (defined below
 local catalog_load_saved  -- the catalog kept in the database (defined below)
 
 -- Moonraker's update manager for the Software tab's plugins (Zmod,
--- FLSUN_Updater): each plugin's entry (its [update_manager] section) gets
+-- DeltaKit Updater): each plugin's entry (its [update_manager] section) gets
 -- p.update = {entry, from, to} when a newer version is out, or p.upd_note
 -- when its clone can't update (local changes, invalid). refresh: ask GitHub
 -- again, one entry at a time (a full refresh is slow and counts against
@@ -506,7 +507,7 @@ local function fill_updates(found, refresh)
 end
 
 local function update_poll()
-    -- FLSUN_Updater works in the background: follow it while the page is open.
+    -- DeltaKit Updater works in the background: follow it while the page is open.
     -- Firmware Config (U1) too, while a change runs, and a plugin update.
     local list_pending = (backend == flsun or backend == paxx) and pending()
     local want = page ~= nil and (list_pending or upd_job.running == true or my_update ~= nil)
@@ -555,7 +556,7 @@ load = function(refresh)
         loading = false
         plugins = {}
         render()
-        status:set("No plugin manager found (Zmod, FLSUN_Updater or Snapmaker U1 Extended Firmware)")
+        status:set("No plugin manager found (Zmod, DeltaKit Updater or Snapmaker U1 Extended Firmware)")
         hint:set(why and why:sub(1, 300) or "")
         return
     end
@@ -692,8 +693,8 @@ function ask_switch(p)
             or "Zmod turns the plugin off, runs its uninstall script and restarts Klipper. Its files and settings stay."
     else
         msg = enable
-            and "FLSUN_Updater downloads and installs the plugin in the background, after any print. It may restart Klipper or Moonraker."
-            or "FLSUN_Updater runs the plugin's uninstall script and deletes its folder, after any print. It may restart Klipper or Moonraker."
+            and "DeltaKit Updater downloads and installs the plugin in the background, after any print. It may restart Klipper or Moonraker."
+            or "DeltaKit Updater runs the plugin's uninstall script and deletes its folder, after any print. It may restart Klipper or Moonraker."
     end
     helix.ui.confirm((enable and "Turn on " or "Turn off ") .. p.title .. "?", msg, {
         severity = enable and "info" or "warning",
@@ -943,7 +944,7 @@ end
 --
 -- The plugins in config/helixscreen/plugins/ and where their updates come
 -- from:
---   Zmod, FLSUN_Updater, Kiln: the Moonraker update manager entry of the
+--   Zmod, DeltaKit Updater, Kiln: the Moonraker update manager entry of the
 --     clone the plugin folder links to (machine.update.*).
 --   Snapmaker U1: no update manager; the Updates tab's update.sh entries.
 -- The link itself can't be read through Moonraker, so an entry belongs to a
@@ -1112,7 +1113,7 @@ local function b64decode(s)
     return table.concat(out)
 end
 
--- On the FLSun T1, FLSUN_Updater's Moonraker component fetches from GitHub
+-- On the FLSun T1, DeltaKit Updater's Moonraker component fetches from GitHub
 -- for the screen (its HelixScreen build aborts on a plugin's own request to
 -- a host name). Text comes back as is, other files as base64 (decoding
 -- a big file here would take longer than a plugin may run).
@@ -1881,7 +1882,7 @@ end
 --
 -- Every plugin in the catalog that isn't installed, with Install, and
 -- the ones this screen installed, with Remove. A plugin installed another
--- way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) is
+-- way (by hand, Zmod's or DeltaKit Updater's own menus, its own installer) is
 -- not listed: it is removed the way it was installed. Once installed, a
 -- plugin is listed and updated in its own tab: kind "screen" in the
 -- HelixScreen tab, kind "printer" in Software (Updates on the U1).
@@ -1896,7 +1897,7 @@ end
 --            Software Updates entry:
 --     Zmod: an [update_manager] section in mod_data/user.moonraker.conf, a
 --           Moonraker restart (which clones it), then ENABLE_PLUGIN.
---     FLSUN_Updater: its registry installs it in the background.
+--     DeltaKit Updater: its registry installs it in the background.
 --     Snapmaker U1: the helix-plugin-update action downloads it (only
 --           names on its install list).
 --     Kiln OS: needs a clone over SSH, so the row says how.
@@ -1959,7 +1960,7 @@ local function printer_name(k, old)
 end
 
 -- The printer plugins installed here: name -> "on", "off", "installing" or
--- "removing"; and for FLSUN_Updater the names its registry offers.
+-- "removing"; and for DeltaKit Updater the names its registry offers.
 local function printer_states()
     local set, offered = {}, nil
     if backend == zmod then
@@ -2116,7 +2117,7 @@ load_comm = function(do_refresh)
                     r.why = r.title .. " has no install for " .. backend.label
                 elseif offered and not offered[r.name] then
                     r.state = "Not listed"
-                    r.why = "this FLSUN_Updater doesn't list " .. r.name .. ": update FLSUN_Updater"
+                    r.why = "this DeltaKit Updater doesn't list " .. r.name .. ": update DeltaKit Updater"
                 else
                     r.can = true
                 end
@@ -2423,7 +2424,7 @@ local function ask_comm_install(r)
             .. "), restarts Moonraker so it downloads github.com/" .. k.repo
             .. ", then turns it on (ENABLE_PLUGIN). Klipper restarts."
     elseif backend == flsun then
-        how = "FLSUN_Updater installs " .. r.name .. " from github.com/" .. k.repo
+        how = "DeltaKit Updater installs " .. r.name .. " from github.com/" .. k.repo
             .. " in the background, with its Software Updates entry. Klipper restarts."
     else
         how = "Downloads " .. r.name .. " from github.com/" .. k.repo .. " (" .. channel()
@@ -2459,7 +2460,7 @@ local function ask_comm_remove(r)
     elseif backend == zmod then
         how = "Turns it off (DISABLE_PLUGIN, which runs its uninstall), removes its Software Updates entry, restarts Moonraker and deletes mod_data/plugins/" .. r.name .. ". Klipper restarts."
     elseif backend == flsun then
-        how = "FLSUN_Updater runs its uninstall and deletes the clone, in the background."
+        how = "DeltaKit Updater runs its uninstall and deletes the clone, in the background."
     else
         how = "Runs its uninstall script as root and deletes /home/lava/printer_data/" .. tostring(r.name) .. ". Klipper restarts."
     end
@@ -2596,10 +2597,10 @@ function open_screen_menu(id)
     end
 end
 
--- ---------- Software tab: plugin updates (Zmod, FLSUN_Updater) ----------
+-- ---------- Software tab: plugin updates (Zmod, DeltaKit Updater) ----------
 --
 -- Moonraker's update manager updates the plugin's clone (machine.update.
--- upgrade). On the FLSun T1, FLSUN_Updater sets the plugin up again after
+-- upgrade). On the FLSun T1, DeltaKit Updater sets the plugin up again after
 -- an update; on Zmod a plugin whose install script must run again needs
 -- turning off and on (its notes say so).
 
@@ -2633,7 +2634,7 @@ end
 local function sw_update_msg(list)
     local after = backend == zmod
         and "Then the printer needs a reboot to load it (offered afterwards). If a plugin's notes ask for it, turn it off and on again instead, so Zmod runs its install script."
-        or "FLSUN_Updater sets each plugin up again afterwards; that may restart Klipper or Moonraker."
+        or "DeltaKit Updater sets each plugin up again afterwards; that may restart Klipper or Moonraker."
     return "Moonraker's update manager updates " .. list .. ". " .. after
 end
 

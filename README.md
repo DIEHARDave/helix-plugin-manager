@@ -20,11 +20,11 @@ It works with the printer's own plugin manager:
 | Printer | Plugin manager | Turning a plugin on or off |
 |---|---|---|
 | Zmod (AD5M, AD5X, Creator 5 Pro) | Zmod | Runs Zmod's `ENABLE_PLUGIN NAME=<name>` / `DISABLE_PLUGIN NAME=<name>`, as if typed in the console. Zmod restarts Klipper after each change. |
-| FLSun T1 | [FLSUN_Updater](https://github.com/DIEHARDave/deltakit-updater) | Sets the plugin to yes or no in `flsun_plugins.cfg` through FLSUN_Updater's `server.flsun_plugins.set`. FLSUN_Updater installs or removes it in the background, after any print. |
+| FLSun T1 | [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater) | Sets the plugin to yes or no in `deltakit_plugins.cfg` through DeltaKit Updater's `server.flsun_plugins.set`. DeltaKit Updater installs or removes it in the background, after any print. |
 | Snapmaker U1 | [Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware)'s Firmware Config | Picks another option for a Firmware Config setting, through this plugin's `paxx_settings` Moonraker component. Firmware Config runs that option's script in the background, as its web page does. |
 | Kiln OS | Kiln | Not from here: Kiln's screen has Settings > Printer > Plugins. The page opens on the HelixScreen tab and has no Software tab. |
 
-HelixScreen itself (`helixscreen`) and FLSUN_Updater (`flsun_updater`) are never listed and can never be switched from this screen. This plugin (`helix-plugin-manager`) is listed as "On (this screen)" but can't be turned off from here either. Use the `PLUGINS` window in Mainsail or Fluidd for both.
+HelixScreen itself (`helixscreen`) and DeltaKit Updater (`deltakit-updater`) are never listed and can never be switched from this screen. This plugin (`helix-plugin-manager`) is listed as "On (this screen)" but can't be turned off from here either. Use the `PLUGINS` window in Mainsail or Fluidd for both.
 
 ## Zmod
 
@@ -53,17 +53,17 @@ HelixScreen itself (`helixscreen`) and FLSUN_Updater (`flsun_updater`) are never
 
 `DISABLE_PLUGIN NAME=helix-plugin-manager` removes the link.
 
-## FLSun T1 (FLSUN_Updater)
+## FLSun T1 (DeltaKit Updater)
 
 ![The plugin list on an FLSun T1](docs/screenshots/plugin-list-t1.png)
 
-The list shows every plugin in `flsun_plugins.cfg`. The state column shows "Installing..." or "Removing..." while FLSUN_Updater works; the list follows it while it is open.
+The list shows every plugin in `deltakit_plugins.cfg`. The state column shows "Installing..." or "Removing..." while DeltaKit Updater works; the list follows it while it is open.
 
-Needs an FLSUN_Updater with the `server.flsun_plugins.list` and `server.flsun_plugins.set` endpoints.
+Needs a DeltaKit Updater with the `server.flsun_plugins.list` and `server.flsun_plugins.set` endpoints.
 
 ### Install on the T1
 
-Run `ENABLE_PLUGIN NAME=helix-plugin-manager` in the console, or set `helix-plugin-manager: yes` in `flsun_plugins.cfg`.
+Run `ENABLE_PLUGIN NAME=helix-plugin-manager` in the console, or set `helix-plugin-manager: yes` in `deltakit_plugins.cfg`.
 
 ## Snapmaker U1 (Extended Firmware)
 
@@ -124,12 +124,12 @@ The Software tab also shows which printer plugins have an update in Moonraker's 
 
 - Entries on the stable channel offer an update only when a new release tag is out, not for every commit.
 - No updates during a print or while the update manager is busy. A clone with local changes is not updated from here: use the web UI.
-- On Zmod the update restarts nothing, so Klipper still runs the old code: afterwards the screen offers **Reboot the printer now?** (not during a print). It uses Zmod's `REBOOT` macro, because a Klipper `RESTART` keeps the old plugin code loaded and can hang on the Creator 5. A plugin whose install script must run again after an update needs turning off and on instead (its notes say when). On the T1, FLSUN_Updater sets it up again by itself.
+- On Zmod the update restarts nothing, so Klipper still runs the old code: afterwards the screen offers **Reboot the printer now?** (not during a print). It uses Zmod's `REBOOT` macro, because a Klipper `RESTART` keeps the old plugin code loaded and can hang on the Creator 5. A plugin whose install script must run again after an update needs turning off and on instead (its notes say when). On the T1, DeltaKit Updater sets it up again by itself.
 - Only the plugins listed in Software: Klipper, Moonraker, the web UIs and HelixScreen itself are never updated from here.
 
 ### Get Plugins tab
 
-Every printer gets a **Get Plugins** tab, the last one: the catalog in [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)). It lists every plugin in the catalog: the ones that aren't installed, with **Install**, and the installed ones, as **Installed**. Tap one installed from this tab to **Remove** it. A plugin installed some other way (by hand, Zmod's or FLSUN_Updater's own menus, its own installer) is listed as Installed too. When a newer version is out, any installed plugin shows **Update** here, however it was installed: the tap does what a tap in its own tab does (HelixScreen: the Settings / Update menu; Software on Zmod and the T1: the update). Otherwise a tap only says where it is managed: remove it the way it was installed (on Zmod `DISABLE_PLUGIN`, on the T1 FLSUN_Updater's PLUGINS window, on the U1 its `uninstall.sh`).
+Every printer gets a **Get Plugins** tab, the last one: the catalog in [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)). It lists every plugin in the catalog: the ones that aren't installed, with **Install**, and the installed ones, as **Installed**. Tap one installed from this tab to **Remove** it. A plugin installed some other way (by hand, Zmod's or DeltaKit Updater's own menus, its own installer) is listed as Installed too. When a newer version is out, any installed plugin shows **Update** here, however it was installed: the tap does what a tap in its own tab does (HelixScreen: the Settings / Update menu; Software on Zmod and the T1: the update). Otherwise a tap only says where it is managed: remove it the way it was installed (on Zmod `DISABLE_PLUGIN`, on the T1 DeltaKit Updater's PLUGINS window, on the U1 its `uninstall.sh`).
 
 A plugin that isn't for this printer is left out (the status line counts them as "not for this printer"): a printer plugin with no install for this printer's firmware (no `printer` name for it), an entry whose `firmware` doesn't name this printer's, and an entry whose `requires` names Klipper objects the printer doesn't have. Installed plugins are always listed.
 
@@ -150,7 +150,7 @@ Once installed, a plugin is listed, turned on and off and updated in its own tab
 | Printer | Install | Remove |
 |---|---|---|
 | Zmod | Adds the `[update_manager]` section to `mod_data/user.moonraker.conf`, restarts Moonraker (which downloads the clone), then runs `ENABLE_PLUGIN`. Klipper restarts. | `DISABLE_PLUGIN` (runs its uninstall), removes the section, restarts Moonraker and deletes the clone. |
-| FLSun T1 | Turns it on in FLSUN_Updater, which installs it in the background. Needs an FLSUN_Updater that lists it. | Turns it off in FLSUN_Updater, which uninstalls it and deletes the clone. |
+| FLSun T1 | Turns it on in DeltaKit Updater, which installs it in the background. Needs a DeltaKit Updater that lists it. | Turns it off in DeltaKit Updater, which uninstalls it and deletes the clone. |
 | Snapmaker U1 | The Update plugins action downloads it into `/home/lava/printer_data/<name>` and runs its install script. Only plugins on the action's install list. | The same action runs its `uninstall.sh` and deletes the folder. Only plugins on that list. |
 | Kiln OS | Not offered: Kiln installs and updates printer plugins itself (Settings > Printer > Plugins on its screen). Get Plugins lists only HelixScreen plugins there. | (not listed) |
 
@@ -192,12 +192,12 @@ After editing `catalog.json`, run `python tools/make_catalog.py`: it checks ever
 | `entry` | The update source's name: the Moonraker `[update_manager <entry>]` section of the plugin's clone, or on the U1 the folder in `/home/lava/printer_data` that has its `update.sh`. |
 | `title` | The name shown before the plugin is installed. |
 | `about` | One line for the Install dialog: what it does and what it needs. |
-| `printer` | Kind `"printer"` only: its name on each printer. `zmod` = the folder in `mod_data/plugins` (`ENABLE_PLUGIN NAME=`), `flsun` = the FLSUN_Updater registry name, `u1` = the folder in `/home/lava/printer_data` (also on the U1 action's install list and `INSTALLABLE` in `paxx/paxx_settings.py`), `kiln` = the folder in `/data/ad5x/plugins` (Kiln OS: install instructions only). |
+| `printer` | Kind `"printer"` only: its name on each printer. `zmod` = the folder in `mod_data/plugins` (`ENABLE_PLUGIN NAME=`), `flsun` = the DeltaKit Updater registry name, `u1` = the folder in `/home/lava/printer_data` (also on the U1 action's install list and `INSTALLABLE` in `paxx/paxx_settings.py`), `kiln` = the folder in `/data/ad5x/plugins` (Kiln OS: install instructions only). |
 | `printer_old` | Kind `"printer"` only, optional: the names it had before a rename, same keys as `printer`. An install still under the old name counts as installed. |
 | `channel` | Kind `"printer"`, Zmod: the update entry's channel, `"stable"` (default: release tags) or `"dev"` (every commit on main). |
 | `community` | `false`: not offered on the Get Plugins tab (the entry still decides where the plugin is listed once installed). |
 | `with` | Kind `"printer"`: ids of `"screen"` entries that Install offers too. They stay separate plugins. Before installing, Helix Plugins Manager writes `config/helixscreen/<id>.screen-offered`, so a printer installer that also installs the screen plugins skips them. |
-| `firmware` | Optional: offer the entry only on these printers: `"zmod"`, `"flsun"` (FLSun T1 with FLSUN_Updater), `"u1"` (Snapmaker U1), `"kiln"` (Kiln OS), `"klipper"` (any other Klipper printer). Leave it out for a plugin that works on any Klipper printer. Helix Plugins Manager 0.4.2 and older ignore it. |
+| `firmware` | Optional: offer the entry only on these printers: `"zmod"`, `"flsun"` (FLSun T1 with DeltaKit Updater), `"u1"` (Snapmaker U1), `"kiln"` (Kiln OS), `"klipper"` (any other Klipper printer). Leave it out for a plugin that works on any Klipper printer. Helix Plugins Manager 0.4.2 and older ignore it. |
 | `requires` | Optional: Klipper objects the printer must have for the entry to be offered, as `printer.objects.list` names them (`"AFC"`, `"temperature_sensor chamber"`). `{"all": [...]}`: every one; `{"any": [...]}`: at least one; both may be given. If Klipper can't be asked, nothing is left out. Helix Plugins Manager 0.4.2 and older ignore it and offer the entry everywhere. |
 | `needs` | Features of Helix Plugins Manager the entry needs. An older Helix Plugins Manager that lacks one leaves the entry out instead of offering what it can't install. None are defined yet. |
 | `note` | A remark for people reading the file; Helix Plugins Manager ignores it. |
@@ -230,7 +230,7 @@ It does nothing when the latest release is already installed (`FORCE=1` installs
 ## Permissions
 
 - `gcode`: Zmod's `ENABLE_PLUGIN` and `DISABLE_PLUGIN`.
-- `moonraker_write`: reading Zmod's config files through Moonraker's file API (the plugin never writes them), writing HelixScreen plugins into `config/helixscreen/plugins/`, Moonraker's update manager, FLSUN_Updater's `server.flsun_plugins.set` and the U1's `server.paxx_settings.set`.
+- `moonraker_write`: reading Zmod's config files through Moonraker's file API (the plugin never writes them), writing HelixScreen plugins into `config/helixscreen/plugins/`, Moonraker's update manager, DeltaKit Updater's `server.flsun_plugins.set` and the U1's `server.paxx_settings.set`.
 - `http`: GitHub (`api.github.com` and `raw.githubusercontent.com`), for the latest releases and the files of HelixScreen plugins. Nothing else. An update that adds this permission waits for you to allow it in Settings > Plugins.
 
 ## License

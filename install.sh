@@ -10,8 +10,8 @@
 #   Zmod (AD5M, AD5X, Creator 5 Pro): ENABLE_PLUGIN NAME=helix-plugin-manager
 #       runs this, after the [update_manager helix-plugin-manager] entry in
 #       mod_data/user.moonraker.conf.
-#   FLSun T1 (FLSUN_Updater): ENABLE_PLUGIN NAME=helix-plugin-manager, or
-#       helix-plugin-manager: yes in flsun_plugins.cfg. FLSUN_Updater runs
+#   FLSun T1 (DeltaKit Updater): ENABLE_PLUGIN NAME=helix-plugin-manager, or
+#       helix-plugin-manager: yes in deltakit_plugins.cfg. DeltaKit Updater runs
 #       this as pi and adds the update manager entry itself.
 #   Snapmaker U1 (paxx12's Extended Firmware): run it as root. It also
 #       links the paxx_settings Moonraker component (paxx/paxx_settings.py),
