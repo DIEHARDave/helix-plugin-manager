@@ -10,11 +10,14 @@
 # writes /tmp/helix_plugin_update.request ("<name|all> <release|main>")
 # first, to pick one plugin or the main channel.
 #
-# A plugin the screen's Community tab offers can also be installed when it
-# is not there yet, and removed again ("<name> remove": its uninstall.sh,
-# then its folder): only the names in the case list in the runner below
-# (each with its GitHub repository and update script), never one named by
-# the request alone. The update script must honor REPO_DIR (first install).
+# A plugin can also be installed when it is not there yet, and removed
+# again ("<name> remove": its uninstall.sh, then its folder), but only one
+# the catalog lists for the U1: helix-plugin-manager's catalog.json on
+# GitHub (main), an entry with printer.u1 = <name> and its repo. The runner
+# reads the catalog itself; a request never names a repository. The plugin's
+# snapmaker_u1/update.sh (or the entry's u1_script) must honor REPO_DIR
+# (first install) and take the channel as its first argument; its
+# uninstall.sh sits next to it. See the README, "Plugins for the U1".
 #
 # The updates run detached, in their own session, because an install
 # script may restart Firmware Config (whose child this action is), Moonraker
@@ -88,11 +91,30 @@ actions:
               "$name" "$channel" $$ "$started" > "$RUN/state.json"
             rc=0
             found=0
-            # The plugins the screen may install and remove.
+            # The plugins that may be installed and removed: the catalog's
+            # U1 entries ("<name> <owner/repo> <script>"), checked here.
             src=""
-            case "$name" in
-              lanetag-klipper) src=DIEHARDave/lanetag-klipper/main/snapmaker_u1/update.sh ;;
-            esac
+            CATALOG=https://raw.githubusercontent.com/DIEHARDave/helix-plugin-manager/main/catalog.json
+            entry=$(curl -fsSL --max-time 30 "$CATALOG" 2> /dev/null | python3 -c '
+            import json, re, sys
+            NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+            REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+            SCRIPT = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_/.-]*\.sh$")
+            try:
+                cat = json.load(sys.stdin)
+            except ValueError:
+                sys.exit(0)
+            for k in cat.get("plugins", []) if cat.get("format") == 1 else []:
+                p = k.get("printer") if isinstance(k, dict) else None
+                n = p.get("u1") if isinstance(p, dict) else None
+                r, s = k.get("repo", ""), k.get("u1_script", "snapmaker_u1/update.sh")
+                if (isinstance(n, str) and n == sys.argv[1] and NAME.match(n)
+                        and isinstance(r, str) and REPO.match(r)
+                        and isinstance(s, str) and SCRIPT.match(s) and ".." not in s):
+                    print(r, s)
+                    break
+            ' "$name")
+            [ -n "$entry" ] && src="${entry% *}/main/${entry#* }"
             if [ "$channel" = remove ]; then
               found=1
               if [ -z "$src" ]; then

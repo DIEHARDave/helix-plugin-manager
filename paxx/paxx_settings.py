@@ -26,6 +26,11 @@
 #                                       and latest versions, the last update
 #   POST /server/paxx_settings/update   name=<plugin|all> channel=<release|main|remove>
 #
+# Plugins that can be installed and removed are the catalog's U1 entries
+# (helix-plugin-manager's catalog.json on GitHub, printer.u1 = folder name);
+# "updates" lists them under "catalog". The action's runner checks the
+# same catalog itself, as root.
+#
 # The update scripts need root and Moonraker runs as lava, so an update goes
 # through Firmware Config's "helix-plugin-update" action
 # (30_actions_helix_plugin_updates.yaml, copied by install.sh), with the
@@ -63,10 +68,13 @@ PRINTER_DATA = "/home/lava/printer_data"
 UPDATE_SCRIPTS = ("snapmaker_u1/update.sh", "paxx/update.sh")
 UPD_ACTION = "helix-plugin-update"
 UPD_REQUEST = "/tmp/helix_plugin_update.request"
-# Plugins the helix-plugin-update action can install when they are not on
-# the printer yet, and remove (channel "remove"); its runner holds the same
-# list, with the download.
-INSTALLABLE = ("lanetag-klipper",)
+# The catalog: its U1 entries are the plugins that can be installed and
+# removed (the action's runner reads the same file).
+CATALOG_URL = ("https://raw.githubusercontent.com/DIEHARDave/"
+               "helix-plugin-manager/main/catalog.json")
+CATALOG_TTL = 600  # seconds the catalog is kept
+REPO_ONLY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+SCRIPT_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_/.-]*\.sh$")
 UPD_DIR = "/run/helix-plugin-update"
 STAMP = ".installed_version"
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
@@ -90,6 +98,8 @@ class PaxxSettings:
         self.proc: Optional[subprocess.Popen] = None
         # repo -> (time asked, tag or None)
         self.latest: Dict[str, Any] = {}
+        # (time read, {name: entry}) of the catalog's U1 plugins
+        self.catalog: Any = (0.0, {})
         self._register_endpoint("/server/paxx_settings/list", "GET",
                                 self._ep_list)
         self._register_endpoint("/server/paxx_settings/set", "POST",
@@ -283,6 +293,39 @@ class PaxxSettings:
                           "installed": installed})
         return found
 
+    def _catalog_u1(self) -> Dict[str, Dict[str, Any]]:
+        """The catalog's U1 plugins, name -> entry; kept CATALOG_TTL. Checked
+        as the runner checks them: plain names, owner/repo, a .sh script."""
+        now = time.time()
+        if now - self.catalog[0] < CATALOG_TTL:
+            return self.catalog[1]
+        found: Dict[str, Dict[str, Any]] = {}
+        try:
+            req = urllib.request.Request(
+                CATALOG_URL, headers={"User-Agent": "helix-plugin-manager"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                cat = json.loads(r.read().decode("utf-8"))
+            for k in cat.get("plugins", []) if cat.get("format") == 1 else []:
+                p = k.get("printer") if isinstance(k, dict) else None
+                n = p.get("u1") if isinstance(p, dict) else None
+                repo = k.get("repo", "")
+                script = k.get("u1_script", "snapmaker_u1/update.sh")
+                if (isinstance(n, str) and NAME_RE.match(n)
+                        and isinstance(repo, str) and REPO_ONLY_RE.match(repo)
+                        and isinstance(script, str) and SCRIPT_RE.match(script)
+                        and ".." not in script):
+                    found[n] = {"name": n, "id": k.get("id", n),
+                                "title": k.get("title") or n, "repo": repo,
+                                "about": k.get("about", ""),
+                                "listed": k.get("community") is not False}
+        except Exception as e:
+            logging.info("paxx_settings: catalog: %s", e)
+            # Not kept as long: try again in a minute.
+            self.catalog = (now - CATALOG_TTL + 60, self.catalog[1])
+            return self.catalog[1]
+        self.catalog = (now, found)
+        return found
+
     def _latest(self, repo: str) -> Optional[str]:
         """The newest release tag on GitHub, kept for LATEST_TTL."""
         now = time.time()
@@ -349,14 +392,22 @@ class PaxxSettings:
 
     def _updates(self) -> Dict[str, Any]:
         plugins = self._plugins()
+        cat = self._catalog_u1()
         for p in plugins:
+            c = cat.get(p["name"])
+            if c:
+                p["title"], p["removable"] = c["title"], True
+                p["repo"] = p["repo"] or c["repo"]
+            else:
+                p["removable"] = False
             latest = self._latest(p["repo"]) if p["repo"] else None
             p["latest"] = latest or ""
             inst = p["installed"]
-            # A main@ install is newer than any release by choice: it is not
-            # offered the release as an update.
+            # A main@ install is newer than any release by choice, and a
+            # local@ one has changes made on the printer: neither is offered
+            # the release as an update (it would replace them).
             p["update"] = bool(latest) and inst != latest \
-                and not inst.startswith("main@")
+                and not inst.startswith(("main@", "local@"))
         try:
             ready = self._action_present()
             why = "" if ready else (
@@ -365,8 +416,12 @@ class PaxxSettings:
                 "firmware update)")
         except Exception as e:
             ready, why = False, "Firmware Config is not answering: %s" % e
-        return {"plugins": plugins, "job": self._update_job(),
-                "ready": ready, "why": why, "channel": self._channel()}
+        have = {p["name"] for p in plugins}
+        catalog = [dict(c, installed=c["name"] in have)
+                   for c in cat.values()]
+        return {"plugins": plugins, "catalog": catalog,
+                "job": self._update_job(), "ready": ready, "why": why,
+                "channel": self._channel()}
 
     @staticmethod
     def _channel() -> str:
@@ -402,11 +457,13 @@ class PaxxSettings:
         channel = web_request.get_str("channel", self._channel())
         if channel not in ("release", "main", "remove"):
             raise self.server.error("Unknown channel %s" % channel, 400)
-        if channel == "remove" and name not in INSTALLABLE:
+        cat = await self.eventloop.run_in_thread(self._catalog_u1)
+        if channel == "remove" and name not in cat:
             raise self.server.error(
-                "%s can't be removed from the screen" % name, 403)
+                "%s is not in the catalog: it can't be removed from here"
+                % name, 403)
         names = [p["name"] for p in self._plugins()]
-        if name != "all" and name not in names and name not in INSTALLABLE:
+        if name != "all" and name not in names and name not in cat:
             raise self.server.error("No plugin %s with an update.sh" % name,
                                     404)
         if self._update_job().get("running"):

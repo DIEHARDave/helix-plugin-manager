@@ -174,7 +174,7 @@ Once installed, a plugin is listed, turned on and off and updated in its own tab
 |---|---|---|
 | Zmod | Adds the `[update_manager]` section to `mod_data/user.moonraker.conf`, restarts Moonraker (which downloads the clone), then runs `ENABLE_PLUGIN`. Klipper restarts. | `DISABLE_PLUGIN` (runs its uninstall), removes the section, restarts Moonraker and deletes the clone. |
 | FLSun T1 | Turns it on in DeltaKit Updater, which installs it in the background. Needs a DeltaKit Updater that lists it. | Turns it off in DeltaKit Updater, which uninstalls it and deletes the clone. |
-| Snapmaker U1 | The Update plugins action downloads it into `/home/lava/printer_data/<name>` and runs its install script. Only plugins on the action's install list. | The same action runs its `uninstall.sh` and deletes the folder. Only plugins on that list. |
+| Snapmaker U1 | The Update plugins action downloads it into `/home/lava/printer_data/<name>` and runs its install script. Only plugins the catalog lists for the U1 (see [Plugins for the U1](#plugins-for-the-u1)). | The same action runs its `uninstall.sh` and deletes the folder. Only plugins the catalog lists for the U1. |
 | Kiln OS | Not offered: Kiln installs and updates printer plugins itself (Settings > Printer > Plugins on its screen). Get Plugins lists only HelixScreen plugins there. | (not listed) |
 
 What this tab installed is kept in Moonraker's database (namespace `helix_plugin_manager`, key `installed`). Plugins installed before this tab existed count as installed some other way. A plugin's own settings in `printer_data` stay when it is removed.
@@ -189,7 +189,7 @@ The simplest way: publish GitHub releases, and add an `updates` block to the plu
 
 `repo` is the GitHub repository. `path` is the plugin's folder in it, the one holding `manifest.json` (default: the plugin id; `""` for the repository's top level). The release tag should match the manifest's `version` (`v1.2.0` and `1.2.0` both match). Copy the plugin folder onto a printer once, and from then on the HelixScreen tab updates it.
 
-To get a plugin listed, yours or someone else's, [send a plugin request](https://github.com/DIEHARDave/helix-plugin-manager/issues/new?template=plugin-request.yml) (repository, what it does, which printers). Kiln OS printer plugins go through Kiln's own catalog instead: [djvalic/kiln-catalog](https://github.com/djvalic/kiln-catalog). Or open a pull request that adds an entry to [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)) and a row to the table above. On the U1 its name must also go on the install list in `paxx/30_actions_helix_plugin_updates.yaml` and `INSTALLABLE` in `paxx/paxx_settings.py`, and its `snapmaker_u1/update.sh` must honor `REPO_DIR` for a first install. Each entry is reviewed: installing a printer plugin runs its install script as root.
+To get a plugin listed, yours or someone else's, [send a plugin request](https://github.com/DIEHARDave/helix-plugin-manager/issues/new?template=plugin-request.yml) (repository, what it does, which printers). Kiln OS printer plugins go through Kiln's own catalog instead: [djvalic/kiln-catalog](https://github.com/djvalic/kiln-catalog). Or open a pull request that adds an entry to [`catalog.json`](catalog.json) (see [The catalog](#the-catalog)) and a row to the table above. A U1 plugin also follows [Plugins for the U1](#plugins-for-the-u1). Each entry is reviewed: installing a printer plugin runs its install script as root.
 
 A plugin installed as a git clone with an update entry is matched to its entry in this order: the manifest's `updates.entry` (or `updates.repo`), then the catalog (`entry`, `repo`), then the name (`<id>`, `<id>-helixscreen`, `helixscreen-<id>`, `helix-<id>`, `<id>-helix`). On the U1, `entry` is the folder in `/home/lava/printer_data` that holds `snapmaker_u1/update.sh` or `paxx/update.sh`; that script sets `REPO=<owner>/<repo>` on a line of its own (`paxx/update.sh` here is a template).
 
@@ -215,7 +215,7 @@ After editing `catalog.json`, run `python tools/make_catalog.py`: it checks ever
 | `entry` | The update source's name: the Moonraker `[update_manager <entry>]` section of the plugin's clone, or on the U1 the folder in `/home/lava/printer_data` that has its `update.sh`. |
 | `title` | The name shown before the plugin is installed. |
 | `about` | One line for the Install dialog: what it does and what it needs. |
-| `printer` | Kind `"printer"` only: its name on each printer. `zmod` = the folder in `mod_data/plugins` (`ENABLE_PLUGIN NAME=`), `flsun` = the DeltaKit Updater registry name, `u1` = the folder in `/home/lava/printer_data` (also on the U1 action's install list and `INSTALLABLE` in `paxx/paxx_settings.py`), `kiln` = the folder in `/data/ad5x/plugins` (Kiln OS: install instructions only). |
+| `printer` | Kind `"printer"` only: its name on each printer. `zmod` = the folder in `mod_data/plugins` (`ENABLE_PLUGIN NAME=`), `flsun` = the DeltaKit Updater registry name, `u1` = the folder in `/home/lava/printer_data` (the U1 installs only names the catalog gives it; `u1_script` sets another update script than `snapmaker_u1/update.sh`), `kiln` = the folder in `/data/ad5x/plugins` (Kiln OS: install instructions only). |
 | `printer_old` | Kind `"printer"` only, optional: the names it had before a rename, same keys as `printer`. An install still under the old name counts as installed. |
 | `channel` | Kind `"printer"`, Zmod: the update entry's channel, `"stable"` (default: release tags) or `"dev"` (every commit on main). |
 | `community` | `false`: not offered on the Get Plugins tab (the entry still decides where the plugin is listed once installed). |
@@ -226,6 +226,25 @@ After editing `catalog.json`, run `python tools/make_catalog.py`: it checks ever
 | `note` | A remark for people reading the file; Helix Plugins Manager ignores it. |
 
 Helix Plugins Manager checks every downloaded entry before using it: names that reach a G-code command or a file path must be plain names (letters, digits, `.`, `_`, `-`), and an entry with a `kind` this version doesn't know is left out. A change to the file's layout that older versions can't read gets a new `format` number; older versions then keep the copy they have.
+
+### Plugins for the U1
+
+The U1 has no plugin manager of its own, so this plugin's U1 part is one: the screen's Updates tab, the Get Plugins tab and [Printer Plugins Manager](https://projects.die-hard.net/tools/printer-plugins/) on the web install, update and remove plugins through it. A plugin is a folder in `/home/lava/printer_data/<name>` with an update script; the Firmware Config action runs that script as root.
+
+Only plugins listed in [`catalog.json`](catalog.json) for the U1 (`"printer": {"u1": "<name>"}`) can be installed or removed. The action reads the catalog from GitHub itself, so a request can name a plugin but never a repository. Plugins already on the printer with an update script are updated whether listed or not.
+
+To make a plugin installable on the U1, its repository needs:
+
+- `snapmaker_u1/update.sh` (or another path, set as `u1_script` in its catalog entry). It runs as root and must:
+  - have a line `REPO=<owner>/<repo>`;
+  - take the channel as its first argument: `release` (latest GitHub release) or `main` (newest commit);
+  - install into `$REPO_DIR` when it is set (the first install), else into its own folder;
+  - download into a `.new` folder, swap it in, keep the old copy as `.old` and put it back if the install fails;
+  - write the installed version to `.installed_version` in the folder: the release tag (`v1.2.3`) or `main@<sha>`. A copy changed by hand can be marked `local@<sha>` there: neither `main@` nor `local@` is offered a release as an update;
+  - run its own install (links, Firmware Config files, restarts) and `cd /` first.
+- `snapmaker_u1/uninstall.sh`, next to it, that undoes the install. The action deletes the folder afterwards.
+
+[LaneTag for Klipper](https://github.com/DIEHARDave/lanetag-klipper/tree/main/snapmaker_u1)'s `update.sh` and `uninstall.sh` are a working example. Then [send a plugin request](https://github.com/DIEHARDave/helix-plugin-manager/issues/new?template=plugin-request.yml).
 
 ### Install on the U1
 
