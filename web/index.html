@@ -39,6 +39,9 @@ table.pl .about { color: var(--dim); font-size: 12px; margin-top: 2px; }
 .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--line); color: var(--dim); margin-left: 6px; }
 .badge.up { color: var(--warn); border-color: #7a6a3a; }
 .badge.ok { color: var(--ok); border-color: #2f6b33; }
+a.gh { color: var(--accent); font-size: 12px; font-weight: 600; text-decoration: none; margin-left: 2px; }
+a.gh:hover { text-decoration: underline; }
+a.gh.new { color: var(--warn); }
 .tabs { display: flex; gap: 0; margin: 4px 0 10px; }
 .tabs button { border-radius: 0; }
 .tabs button:first-child { border-radius: 6px 0 0 6px; }
@@ -355,8 +358,8 @@ function renderPlugins() {
     }
     if (P.busy === k.id) act = '<span class="small">working…</span>';
     tr.innerHTML = `<td><b>${esc(k.title || k.id)}</b> <span class="small">${esc(k.id)}</span>${k.kind === "printer" ? '<span class="badge">printer plugin</span>' : ""}` +
-      (k.repo ? ` <a class="small" href="https://github.com/${esc(k.repo)}" target="_blank" rel="noopener" style="color:var(--accent)">GitHub</a>` : "") +
-      (k.repo && newer ? ` · <a class="small" href="https://github.com/${esc(k.repo)}/releases/tag/${encodeURIComponent(tag)}" target="_blank" rel="noopener" style="color:var(--accent)" title="Release notes for ${esc(tag)}">What's new in ${esc(tag)}</a>` : "") +
+      (k.repo ? ` <a class="gh" href="https://github.com/${esc(k.repo)}" target="_blank" rel="noopener" title="${esc(k.repo)}">GitHub</a>` : "") +
+      (k.repo && newer ? ` <span class="small">·</span> <a class="gh new" href="https://github.com/${esc(k.repo)}/releases/tag/${encodeURIComponent(tag)}" target="_blank" rel="noopener" title="Release notes for ${esc(tag)}">What's new in ${esc(tag)}</a>` : "") +
       (k.about ? `<div class="about">${esc(k.about)}</div>` : "") + (note ? `<div class="about">${note}</div>` : "") + "</td>" +
       `<td class="ver">${P.installed ? have : "…"}</td><td class="ver">${latest}</td><td class="act">${act}</td>`;
     const bi = tr.querySelector("[data-inst]"); if (bi) bi.onclick = () => installPlugin(k, tag);
@@ -797,10 +800,10 @@ async function work(name, fn) {
 function ghLinks(r) {
   const u = r.upd, repo = r.repo || (u && u.repo) || "";
   if (!REPO_RE.test(repo)) return "";
-  let h = ` <a class="small" href="https://github.com/${esc(repo)}" target="_blank" rel="noopener" title="${esc(repo)}">GitHub</a>`;
+  let h = ` <a class="gh" href="https://github.com/${esc(repo)}" target="_blank" rel="noopener" title="${esc(repo)}">GitHub</a>`;
   if (u && u.can) {
     const url = u.cur && u.rhash && u.cur !== u.rhash ? `https://github.com/${esc(repo)}/compare/${esc(u.cur)}...${esc(u.rhash)}` : `https://github.com/${esc(repo)}/releases`;
-    h += ` · <a class="small" href="${url}" target="_blank" rel="noopener">What's new${u.behind ? ` (${u.behind} commit${u.behind > 1 ? "s" : ""})` : ""}</a>`;
+    h += ` <span class="small">·</span> <a class="gh new" href="${url}" target="_blank" rel="noopener" title="What changed since the installed version">What's new${u.behind ? ` (${u.behind} commit${u.behind > 1 ? "s" : ""})` : ""}</a>`;
   }
   return h;
 }
