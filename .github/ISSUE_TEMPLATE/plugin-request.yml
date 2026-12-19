@@ -1,0 +1,80 @@
+name: Add a plugin to the catalog
+description: Ask for a HelixScreen plugin or a printer plugin to be listed in Helix Plugins Manager and Printer Plugins Manager.
+title: "Plugin request: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting a plugin. Listed plugins show in the **Get Plugins** tab on the printer's screen and on the [Printer Plugins Manager](https://projects.die-hard.net/tools/printer-plugins/) web page.
+
+        Every request is reviewed before it's listed. A printer plugin's install script runs as root on the printer, so its code gets read first. Plugins can be yours or someone else's.
+
+        **Kiln OS:** Kiln installs printer plugins only from its own signed catalog. Ask there: [djvalic/kiln-catalog](https://github.com/djvalic/kiln-catalog). HelixScreen plugins for Kiln printers can be requested here.
+  - type: input
+    id: name
+    attributes:
+      label: Plugin name
+      placeholder: e.g. Printer Statistics
+    validations:
+      required: true
+  - type: input
+    id: repo
+    attributes:
+      label: GitHub repository
+      placeholder: https://github.com/owner/repo
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of plugin is it?
+      options:
+        - HelixScreen plugin (a folder with manifest.json for the touch screen)
+        - Printer plugin (Klipper / Moonraker add-on)
+        - Printer plugin with its own HelixScreen part
+    validations:
+      required: true
+  - type: checkboxes
+    id: firmware
+    attributes:
+      label: Which printers or firmware does it work on?
+      options:
+        - label: Any printer with HelixScreen (HelixScreen plugins)
+        - label: Zmod (Flashforge AD5M, AD5X, Creator 5 Pro)
+        - label: DeltaKit (FLSun T1 family)
+        - label: Snapmaker U1 (Extended Firmware)
+        - label: Other Klipper printers
+  - type: textarea
+    id: about
+    attributes:
+      label: What does it do?
+      description: One or two sentences for the catalog.
+    validations:
+      required: true
+  - type: textarea
+    id: install
+    attributes:
+      label: Install details
+      description: |
+        HelixScreen plugin: the folder in the repo that holds manifest.json, and its plugin id.
+        Zmod plugin: the [update_manager] section from its README (folder name, branch, channel).
+        Anything else the install needs (other plugins, hardware).
+      render: ini
+  - type: dropdown
+    id: author
+    attributes:
+      label: Are you the plugin's author?
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - label: The plugin has tagged GitHub releases (the manager installs and updates from the latest release).
+        - label: I understand the plugin is reviewed before it's listed, and may not be.
+          required: true

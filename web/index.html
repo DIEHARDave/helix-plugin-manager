@@ -16,6 +16,8 @@ button { padding: 5px 10px; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .45; cursor: default; }
 button.primary { background: #1f4f86; border-color: #2d6bb3; }
+a.btnlink { display: inline-block; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); text-decoration: none; }
+a.btnlink.primary { background: #1f4f86; border-color: #2d6bb3; }
 select, input { padding: 4px 6px; }
 main { flex: 1; padding: 14px 18px; }
 main > p { max-width: 900px; }
@@ -74,21 +76,22 @@ table.plist input { width: 100%; }
   <select id="printerSel" title="Printer"></select>
   <button id="btnPlRead" class="primary" title="Read the printer's plugins again">Refresh</button>
   <span class="spacer"></span>
+  <button id="btnAbout" title="What this page does, and how to get a plugin added">About · Add a plugin</button>
   <button id="btnPrinters">Printers…</button>
 </header>
 <main>
-  <div class="tabs"><button id="tabPrinter">Printer plugins <span id="ppTitle" class="small"></span></button><button id="tabScreen">HelixScreen plugins</button></div>
+  <div class="tabs"><button id="tabScreen">HelixScreen plugins</button><button id="tabPrinter">Printer plugins <span id="ppTitle" class="small"></span></button></div>
   <div id="httpsNote" class="note" hidden></div>
+  <section id="paneScreen" class="pane">
+  <p class="small">Installs HelixScreen plugins on the printer picked above, straight from each plugin's latest GitHub release. The files go into <code>config/helixscreen/plugins/&lt;id&gt;</code> through Moonraker: no SSH, no restart. HelixScreen never turns a new plugin on by itself: on the printer's screen, open <b>Settings &gt; Plugins</b>, turn it on and allow what it asks for.<br>
+  Start with <b>Helix Plugins Manager</b> itself: once it is on, its Get Plugins tab installs and updates the rest from the screen too. Printer plugins are in the next tab. <a href="https://github.com/DIEHARDave/helix-plugin-manager" target="_blank" rel="noopener">About Helix Plugins Manager</a></p>
+  <div id="plStatus" class="small"></div>
+  <table class="pl"><thead><tr><th>Plugin</th><th>On the printer</th><th>Latest</th><th></th></tr></thead><tbody id="plBody"></tbody></table>
+  </section>
   <section id="panePrinter" class="pane">
   <p class="small">The printer's own plugins, through its plugin manager: Zmod, DeltaKit Updater (FLSun T1 family) or Kiln OS. Turn them on or off, update them, and install more: on Zmod from <a href="https://github.com/DIEHARDave/helix-plugin-manager/blob/main/catalog.json" target="_blank" rel="noopener">this catalog</a>, on DeltaKit from DeltaKit Updater's list, on Kiln from Kiln's own catalog. Changes are refused while a print runs. <button id="ppCheck" style="margin-left:6px">Check for updates</button></p>
   <div id="ppStatus" class="small"></div>
   <table class="pl"><thead><tr><th>Plugin</th><th>State</th><th>Version</th><th></th></tr></thead><tbody id="ppBody"></tbody></table>
-  </section>
-  <section id="paneScreen" class="pane">
-  <p class="small">Installs HelixScreen plugins on the printer picked above, straight from each plugin's latest GitHub release. The files go into <code>config/helixscreen/plugins/&lt;id&gt;</code> through Moonraker: no SSH, no restart. HelixScreen never turns a new plugin on by itself: on the printer's screen, open <b>Settings &gt; Plugins</b>, turn it on and allow what it asks for.<br>
-  Start with <b>Helix Plugins Manager</b> itself: once it is on, its Get Plugins tab installs and updates the rest from the screen, printer plugins included. <a href="https://github.com/DIEHARDave/helix-plugin-manager" target="_blank" rel="noopener">About Helix Plugins Manager</a></p>
-  <div id="plStatus" class="small"></div>
-  <table class="pl"><thead><tr><th>Plugin</th><th>On the printer</th><th>Latest</th><th></th></tr></thead><tbody id="plBody"></tbody></table>
   </section>
 </main>
 <footer class="site-footer" id="siteFooter">
@@ -110,6 +113,22 @@ table.plist input { width: 100%; }
   <p class="line">Part of <a href="https://projects.die-hard.net/">DIEHARDave's Workshop</a> · <a href="https://projects.die-hard.net/tools">More tools</a> · <a href="https://github.com/DIEHARDave/helix-plugin-manager/tree/main/web">Source on GitHub</a> · <a href="https://projects.die-hard.net/privacy">Privacy</a> · <a href="https://ko-fi.com/DIEHARDave" rel="noopener">Support on Ko-fi ♥</a> · © 2026 DIEHARDave's Workshop</p>
 </footer>
 <footer id="footer" hidden><div id="msgs"></div><button id="btnClearMsgs" title="Clear messages">✕</button></footer>
+
+<dialog id="dlgAbout">
+  <h3 style="margin-top:0">About Printer Plugins Manager</h3>
+  <p>Manage the add-ons on your 3D printer from the browser, through the printer's own Moonraker. Nothing gets installed on the printer for this page, and nothing changes until you press a button and confirm.</p>
+  <p><b>HelixScreen plugins</b> add to the <a href="https://github.com/prestonbrown/helixscreen" target="_blank" rel="noopener">HelixScreen</a> touch screen: home-screen tiles, pages and settings. The page copies a plugin's folder from its latest GitHub release into <code>config/helixscreen/plugins</code>. HelixScreen never turns a new plugin on by itself: on the printer's screen, open <b>Settings &gt; Plugins</b>, turn it on and allow what it asks for. Works on any printer that runs HelixScreen.</p>
+  <p><b>Printer plugins</b> add to Klipper and Moonraker: new hardware, macros, notifications, web interface tweaks. The page uses the printer's own plugin system to turn them on or off, update, install and remove them:</p>
+  <ul class="small" style="margin-top:0">
+    <li><b>Zmod</b> (Flashforge AD5M, AD5X, Creator 5 Pro): <code>ENABLE_PLUGIN</code> / <code>DISABLE_PLUGIN</code>. New plugins come from <a href="https://github.com/DIEHARDave/helix-plugin-manager/blob/main/catalog.json" target="_blank" rel="noopener">this catalog</a>.</li>
+    <li><b>DeltaKit</b> (FLSun T1 family): DeltaKit Updater's plugin list.</li>
+    <li><b>Kiln OS</b>: Kiln's own plugin commands and its signed catalog.</li>
+  </ul>
+  <h4 style="margin-bottom:4px">Get a plugin added</h4>
+  <p>Know a plugin that should be listed, yours or someone else's? <a href="https://github.com/DIEHARDave/helix-plugin-manager/issues/new?template=plugin-request.yml" target="_blank" rel="noopener"><b>Send a request on GitHub</b></a> with its repository, what it does and which printers it works on. Each request is reviewed, then added as a HelixScreen plugin or a printer plugin, whichever it is. A printer plugin's install script runs as root on the printer, so its code is read before it's listed. Listed plugins also show in the <b>Get Plugins</b> tab of Helix Plugins Manager on the printer's screen.</p>
+  <p class="small">Kiln OS installs printer plugins only from its own catalog: ask at <a href="https://github.com/djvalic/kiln-catalog" target="_blank" rel="noopener">djvalic/kiln-catalog</a>. HelixScreen plugins for Kiln printers can be requested here.</p>
+  <div class="row" style="justify-content:flex-end;margin-top:10px"><a href="https://github.com/DIEHARDave/helix-plugin-manager/issues/new?template=plugin-request.yml" target="_blank" rel="noopener" class="btnlink primary">Request a plugin on GitHub</a><button id="btnAboutClose">Close</button></div>
+</dialog>
 
 <dialog id="dlgPrinters">
   <h3 style="margin-top:0">Printers</h3>
@@ -292,12 +311,13 @@ async function readPlugins() {
 }
 // Catalog entries, then folders the catalog doesn't know.
 function rows() {
-  const out = (P.catalog || []).map((k) => ({ ...k, inst: P.installed && P.installed[k.id] }));
+  // Printer plugins have their own tab.
+  const out = (P.catalog || []).filter((k) => k.kind !== "printer").map((k) => ({ ...k, inst: P.installed && P.installed[k.id] }));
   for (const id of Object.keys(P.installed || {})) {
     if (out.some((k) => k.id === id)) continue;
     const i = P.installed[id], u = i.updates;
     const repo = u && REPO_RE.test(u.repo || "") ? u.repo : "";
-    if (P.hidden.has(id)) continue;
+    if (P.hidden.has(id) || (P.catalog || []).some((k) => k.kind === "printer" && k.id === id)) continue;
     out.push({ id, title: i.name || id, kind: "screen", repo, path: (u && u.path) || id, about: repo ? "" : "Not in the catalog and its manifest names no GitHub repository: installed by hand.", inst: i, extra: true });
   }
   return out;
@@ -835,9 +855,10 @@ function renderPrinter() {
 // ---------------------------------------------------------------------------
 // Tabs
 // ---------------------------------------------------------------------------
-let tab = load("hpm.tab", "printer") === "screen" ? "screen" : "printer";
+// The page always opens on HelixScreen plugins.
+let tab = "screen";
 function setTab(t) {
-  tab = t; store("hpm.tab", t);
+  tab = t;
   $("panePrinter").hidden = t !== "printer"; $("paneScreen").hidden = t !== "screen";
   $("tabPrinter").classList.toggle("active", t === "printer"); $("tabScreen").classList.toggle("active", t === "screen");
   readTab();
@@ -928,6 +949,8 @@ async function runScan() {
 
 $("printerSel").onchange = (e) => { printerIdx = +e.target.value; store("hpm.printerIdx", printerIdx); P.base = ""; readTab(); };
 $("btnPlRead").onclick = () => { P.latest = {}; P.catalog = null; P.base = ""; readTab(); };
+$("btnAbout").onclick = () => $("dlgAbout").showModal();
+$("btnAboutClose").onclick = () => $("dlgAbout").close();
 $("btnPrinters").onclick = () => { renderPrinterTable(); $("scanNet").value = load("hpm.scanNet", "") || guessSubnet(); $("dlgPrinters").showModal(); };
 $("btnAddPrinter").onclick = () => { printers.push({ name: "", url: "http://" }); savePrinters(); renderPrinterTable(); };
 $("btnScanGo").onclick = runScan;
