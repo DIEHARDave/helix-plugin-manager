@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helix Plugins Manager (web)</title>
+<style>
+:root { --bg: #14161a; --panel: #1d2026; --panel2: #252932; --line: #343a46; --text: #e6e8ec; --dim: #9aa1ad; --accent: #4ea1ff; --warn: #f0b429; --bad: #ef5350; --ok: #4caf50; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; min-height: 100vh; }
+header { padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+header h1 { font-size: 16px; margin: 0 8px 0 0; }
+header .spacer { flex: 1; }
+button, select, input { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
+button { padding: 5px 10px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: #1f4f86; border-color: #2d6bb3; }
+select, input { padding: 4px 6px; }
+main { flex: 1; padding: 14px 18px; }
+main > p { max-width: 900px; }
+.small { font-size: 12px; color: var(--dim); }
+code { font-size: 12px; }
+a { color: var(--accent); }
+.note { max-width: 900px; padding: 8px 12px; border-radius: 6px; background: var(--panel2); border-left: 3px solid var(--warn); margin: 8px 0; font-size: 13px; }
+.note[hidden] { display: none; }
+table.pl { width: 100%; max-width: 1100px; border-collapse: collapse; font-size: 13px; }
+table.pl th, table.pl td { border-bottom: 1px solid var(--line); padding: 8px 6px; text-align: left; vertical-align: top; }
+table.pl th { color: var(--dim); font-weight: 600; font-size: 12px; }
+table.pl td.ver { white-space: nowrap; }
+table.pl td.act { white-space: nowrap; text-align: right; }
+table.pl td.act button { margin-left: 4px; }
+table.pl .about { color: var(--dim); font-size: 12px; margin-top: 2px; }
+.badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--line); color: var(--dim); margin-left: 6px; }
+.badge.up { color: var(--warn); border-color: #7a6a3a; }
+.badge.ok { color: var(--ok); border-color: #2f6b33; }
+footer { display: flex; gap: 10px; align-items: flex-start; padding: 6px 16px; background: var(--panel); border-top: 1px solid var(--line); position: sticky; bottom: 0; }
+footer[hidden] { display: none; }
+#msgs { flex: 1; max-height: 120px; overflow-y: auto; }
+.msg { font-size: 12px; padding: 4px 8px; border-radius: 6px; margin: 2px 0; background: var(--panel2); white-space: pre-wrap; }
+.msg.bad { border-left: 3px solid var(--bad); } .msg.warn { border-left: 3px solid var(--warn); } .msg.ok { border-left: 3px solid var(--ok); }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; max-width: 760px; width: 92vw; }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+table.plist { width: 100%; border-collapse: collapse; }
+table.plist td { padding: 3px; }
+table.plist input { width: 100%; }
+.pal { display: flex; justify-content: space-between; align-items: flex-start; padding: 4px 6px; border-radius: 6px; margin: 2px 0; background: var(--panel2); gap: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Helix Plugins Manager <span class="small">(web)</span></h1>
+  <select id="printerSel" title="Printer"></select>
+  <button id="btnPlRead" class="primary">Read plugins</button>
+  <span class="spacer"></span>
+  <button id="btnPrinters">Printers…</button>
+</header>
+<main>
+  <p class="small">Installs HelixScreen plugins on the printer picked above, straight from each plugin's latest GitHub release. The files go into <code>config/helixscreen/plugins/&lt;id&gt;</code> through Moonraker: no SSH, no restart. HelixScreen never turns a new plugin on by itself: on the printer's screen, open <b>Settings &gt; Plugins</b>, turn it on and allow what it asks for.<br>
+  Start with <b>Helix Plugins Manager</b> itself: once it is on, its Get Plugins tab installs and updates the rest from the screen, printer plugins included. <a href="https://github.com/DIEHARDave/helix-plugin-manager" target="_blank" rel="noopener">About Helix Plugins Manager</a></p>
+  <div id="httpsNote" class="note" hidden></div>
+  <div id="plStatus" class="small"></div>
+  <table class="pl"><thead><tr><th>Plugin</th><th>On the printer</th><th>Latest</th><th></th></tr></thead><tbody id="plBody"></tbody></table>
+</main>
+<footer id="footer" hidden><div id="msgs"></div><button id="btnClearMsgs" title="Clear messages">✕</button></footer>
+
+<dialog id="dlgPrinters">
+  <h3 style="margin-top:0">Printers</h3>
+  <p class="small">Stored in this browser only. The URL is the printer's Moonraker, for example <code>http://192.168.1.50:7125</code>.</p>
+  <table class="plist"><tbody id="plistBody"></tbody></table>
+  <div class="row"><label class="small">Subnet <input id="scanNet" size="12" placeholder="192.168.1"></label><span class="small">.1 – .254, port</span><input id="scanPort" type="number" value="7125" style="width:70px"><button id="btnScanGo">Find printers</button><span id="scanStatus" class="small"></span></div>
+  <div id="scanList" style="max-height:40vh;overflow-y:auto"></div>
+  <div class="row" style="justify-content:space-between;margin-top:10px"><button id="btnAddPrinter">Add printer</button><button id="btnClosePrinters" class="primary">Done</button></div>
+</dialog>
+
+<script>
+"use strict";
+// On an https page, Chrome (142+) reaches printers on the local network only after a
+// "local network access" prompt. targetAddressSpace keeps http://printer requests from
+// being blocked as mixed content; browsers that don't know the option ignore it.
+if (location.protocol === "https:") {
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const u = typeof input === "string" ? input : input.url;
+    if (/^http:\/\//i.test(u) && !init.targetAddressSpace) init = { ...init, targetAddressSpace: "local" };
+    return nativeFetch(input, init);
+  };
+}
+
+const $ = (id) => document.getElementById(id);
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+function msg(text, kind = "") {
+  const d = document.createElement("div"); d.className = "msg " + kind; d.textContent = text;
+  $("msgs").prepend(d); $("footer").hidden = false;
+}
+$("btnClearMsgs").onclick = () => { $("msgs").innerHTML = ""; $("footer").hidden = true; };
+
+let printers = load("hpm.printers", []);
+let printerIdx = Math.max(0, Math.min(load("hpm.printerIdx", 0), printers.length - 1));
+
+async function mr(pr, path) {
+  const r = await fetch(pr.url.replace(/\/$/, "") + path, { cache: "no-store" });
+  if (!r.ok) { const e = new Error(r.status + " " + r.statusText); e.status = r.status; throw e; }
+  return r;
+}
+async function mrJson(base, path, ms = 5000) {
+  const r = await fetch(base + path, { cache: "no-store", signal: AbortSignal.timeout(ms) });
+  if (!r.ok) { const e = new Error(r.status + " " + r.statusText); e.status = r.status; throw e; }
+  return (await r.json()).result;
+}
+const soft = (p) => p.catch(() => null);
+async function mrUpload(base, relPath, blob) {
+  const i = relPath.lastIndexOf("/");
+  const fd = new FormData();
+  fd.append("root", "config");
+  fd.append("path", i > 0 ? relPath.slice(0, i) : "");
+  fd.append("file", blob, relPath.slice(i + 1));
+  const r = await fetch(base + "/server/files/upload", { method: "POST", body: fd, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error(`upload ${relPath}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+}
+
+// ---------------------------------------------------------------------------
+// HelixScreen plugins from GitHub releases, written through Moonraker.
+// Same method as Helix Plugins Manager's HelixScreen tab (plugin-manager/main.lua
+// gh_install): every file is downloaded before the first write, manifest.json is
+// written last, and files the new version no longer has are deleted.
+// ---------------------------------------------------------------------------
+const CATALOG_URL = "https://raw.githubusercontent.com/DIEHARDave/helix-plugin-manager/main/catalog.json";
+const GH_API = "https://api.github.com/repos/", GH_RAW = "https://raw.githubusercontent.com/";
+const PLUGIN_DIR = "helixscreen/plugins";
+// HelixScreen's sync limits (include/plugin_source.h): a plugin over them is skipped whole.
+const PLUGIN_LIMITS = { files: 128, bytes: 8 * 1024 * 1024, file: 4 * 1024 * 1024 };
+const PLUGIN_ID_RE = /^[a-z][a-z0-9-]{1,31}$/, REPO_RE = /^[\w.-]+\/[\w.-]+$/;
+const PM_NS = "helix_plugin_manager";  // Helix Plugins Manager's records: key "installed"
+const PERM_TEXT = {
+  gcode: "send G-code (can move and heat the printer)",
+  moonraker_write: "change files and settings through Moonraker",
+  moonraker_read: "read the printer's state through Moonraker",
+  http: "make network requests (GitHub, devices on your network)",
+  storage: "keep its own data on the screen",
+};
+const P = { catalog: null, catErr: "", hidden: new Set(), latest: {}, base: "", installed: null, entries: null, records: {}, busy: "" };
+
+const encPath = (p) => p.split("/").map(encodeURIComponent).join("/");
+const vnums = (v) => (String(v || "").replace(/^v/, "").match(/^[\d.]*/)[0].match(/\d+/g) || []).map(Number);
+function vcmp(a, b) {
+  const x = vnums(a), y = vnums(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const p = x[i] || 0, q = y[i] || 0; if (p !== q) return p < q ? -1 : 1; }
+  return 0;
+}
+async function ghFetch(url, json = true) {
+  const r = await fetch(url, { cache: "no-store", headers: json ? { Accept: "application/vnd.github+json" } : {}, signal: AbortSignal.timeout(30000) });
+  if (r.status === 403 && r.headers.get("x-ratelimit-remaining") === "0") {
+    const t = +r.headers.get("x-ratelimit-reset");
+    throw new Error("GitHub's hourly limit for this network is used up" + (t ? `; try again after ${new Date(t * 1000).toLocaleTimeString()}` : ""));
+  }
+  if (!r.ok) throw new Error(`${r.status} from ${new URL(url).hostname}`);
+  return json ? r.json() : r.blob();
+}
+async function loadCatalog() {
+  try {
+    const j = await ghFetch(CATALOG_URL);
+    if (!j || j.format !== 1 || !Array.isArray(j.plugins)) throw new Error("unknown catalog format");
+    P.catalog = j.plugins.filter((k) => k && PLUGIN_ID_RE.test(k.id || "") && REPO_RE.test(k.repo || "") && k.community !== false && (k.kind === "screen" || k.kind === "printer"));
+    // Entries kept off the list (a printer plugin's screen part): their folders aren't offered either.
+    P.hidden = new Set(j.plugins.filter((k) => k && k.community === false).map((k) => k.id));
+    // Helix Plugins Manager first: it installs everything else from the screen.
+    P.catalog.sort((a, b) => (b.id === "plugin-manager") - (a.id === "plugin-manager"));
+    P.catErr = "";
+  } catch (e) { P.catalog = []; P.catErr = "Could not read the plugin catalog from GitHub: " + e.message; }
+}
+async function latestTag(repo, fresh = false) {
+  if (!fresh && P.latest[repo]) return P.latest[repo];
+  const p = ghFetch(GH_API + repo + "/releases/latest").then((j) => {
+    if (!j || !j.tag_name) throw new Error("no release on GitHub");
+    return (p.v = j.tag_name);
+  }, (e) => { p.e = e.message; throw e; });
+  P.latest[repo] = p; p.catch(() => {});
+  return p;
+}
+// Every file under config/<dir>, as paths relative to it.
+async function listPluginFiles(base, dir, rel = "", out = []) {
+  const res = await mrJson(base, "/server/files/directory?path=" + encodeURIComponent("config/" + dir) + "&extended=false", 10000);
+  for (const f of res.files || []) out.push(rel + f.filename);
+  for (const d of res.dirs || []) await listPluginFiles(base, dir + "/" + d.dirname, rel + d.dirname + "/", out);
+  return out;
+}
+// The update source that owns a plugin already: a Moonraker update_manager entry (git clone
+// install) or a Snapmaker U1 update script. Same name rules as the manager.
+function entryFor(id, k) {
+  const names = Object.keys(P.entries || {});
+  const want = [k && k.entry, id, id + "-helixscreen", "helixscreen-" + id, "helix-" + id, id + "-helix"];
+  if (k && k.kind === "printer") for (const m of [k.printer, k.printer_old]) if (m && typeof m === "object") want.push(...Object.values(m));
+  for (const w of want) if (w && names.includes(w)) return w;
+  return null;
+}
+async function readPlugins() {
+  const pr = printers[printerIdx];
+  P.base = pr ? pr.url.replace(/\/$/, "") : ""; P.installed = null; P.entries = null; P.records = {};
+  $("plStatus").textContent = "Reading…"; renderPlugins();
+  if (!P.catalog || P.catErr) await loadCatalog();
+  renderPlugins();
+  if (!pr) { $("plStatus").textContent = "Add a printer first (Printers…)."; return; }
+  const base = P.base;
+  try {
+    await mrJson(base, "/server/info");
+  } catch (e) {
+    $("plStatus").innerHTML = `<span style="color:var(--bad)">Could not reach Moonraker at ${esc(base)} (${esc(e.message)}).</span> If the printer is on, add <code>${esc(location.origin)}</code> to [authorization] cors_domains in its moonraker.conf and restart Moonraker.`;
+    return;
+  }
+  const [dir, upd, rec, u1] = await Promise.all([
+    mrJson(base, "/server/files/directory?path=" + encodeURIComponent("config/" + PLUGIN_DIR) + "&extended=false", 10000).catch((e) => (e.status === 404 ? { dirs: [] } : Promise.reject(e))).catch(() => null),
+    soft(mrJson(base, "/machine/update/status", 15000)),
+    soft(mrJson(base, `/server/database/item?namespace=${PM_NS}&key=installed`)),
+    soft(mrJson(base, "/server/paxx_settings/updates", 15000)),
+  ]);
+  if (base !== P.base) return;  // the printer changed meanwhile
+  if (!dir) { $("plStatus").textContent = "Could not list config/" + PLUGIN_DIR + " on the printer."; return; }
+  P.entries = { ...((upd && upd.version_info) || {}) };
+  for (const x of (u1 && u1.plugins) || []) if (x && x.name) P.entries[x.name] = { u1: true };
+  P.records = (rec && rec.value && typeof rec.value === "object") ? rec.value : {};
+  P.installed = {};
+  await Promise.all((dir.dirs || []).map(async (d) => {
+    const id = d.dirname;
+    let man = null;
+    try { man = await (await mr(printers[printerIdx], `/server/files/config/${encPath(PLUGIN_DIR + "/" + id + "/manifest.json")}`)).json(); } catch (e) {}
+    P.installed[id] = { id, version: man && man.version, name: man && man.name, updates: man && man.updates };
+  }));
+  if (base !== P.base) return;
+  $("plStatus").textContent = `${pr.name}: ${Object.keys(P.installed).length} HelixScreen plugin(s) in config/${PLUGIN_DIR}.` + (P.catErr ? " " + P.catErr : "");
+  renderPlugins();
+  // Latest releases, filled in as they arrive.
+  for (const k of rows()) if (k.repo) latestTag(k.repo).then(() => renderPlugins(), () => renderPlugins());
+}
+// Catalog entries, then folders the catalog doesn't know.
+function rows() {
+  const out = (P.catalog || []).map((k) => ({ ...k, inst: P.installed && P.installed[k.id] }));
+  for (const id of Object.keys(P.installed || {})) {
+    if (out.some((k) => k.id === id)) continue;
+    const i = P.installed[id], u = i.updates;
+    const repo = u && REPO_RE.test(u.repo || "") ? u.repo : "";
+    if (P.hidden.has(id)) continue;
+    out.push({ id, title: i.name || id, kind: "screen", repo, path: (u && u.path) || id, about: repo ? "" : "Not in the catalog and its manifest names no GitHub repository: installed by hand.", inst: i, extra: true });
+  }
+  return out;
+}
+function renderPlugins() {
+  const tb = $("plBody"); tb.innerHTML = "";
+  for (const k of rows()) {
+    const tr = document.createElement("tr");
+    const entry = P.installed && (k.inst || k.kind === "printer") ? entryFor(k.id, k) : null;
+    // Moonraker says "?" for an entry it can't read: no version then.
+    const ev = entry && P.entries[entry].version, evOk = /^v?\d/.test(ev || "");
+    const inst = k.inst || (k.kind === "printer" && entry ? { version: evOk ? ev : "" } : null);
+    let latest = "", tag = null;
+    const lp = k.repo && P.latest[k.repo];
+    if (lp) { tag = lp.v || null; latest = lp.v ? esc(lp.v) : lp.e ? `<span class="small" title="${esc(lp.e)}">unavailable</span>` : "…"; }
+    const newer = inst && inst.version && tag && vcmp(tag, inst.version) > 0;
+    const have = inst ? esc(inst.version ? "v" + String(inst.version).replace(/^v/, "") : "installed") + (newer ? '<span class="badge up">update</span>' : tag && !newer ? '<span class="badge ok">up to date</span>' : "") : '<span class="small">not installed</span>';
+    let act = "", note = "";
+    if (k.kind === "printer") {
+      note = entry ? `A printer plugin, installed here as <code>${esc(entry)}</code>: it updates with the printer's own plugin system.`
+        : "A printer plugin: install it from Helix Plugins Manager's Get Plugins tab on the screen (it uses the printer's own plugin system).";
+    } else if (entry && P.entries[entry].u1) {
+      note = `Updates with its own update script on the U1 (<code>${esc(entry)}</code>): the manager's Updates tab, or Firmware Config &gt; Actions &gt; Update plugins.`;
+    } else if (entry) {
+      note = `Updates through Moonraker's update manager (<code>${esc(entry)}</code>): Mainsail/Fluidd Software Updates, or the manager's HelixScreen tab.`;
+    } else if (k.repo && P.installed) {
+      const busy = !!P.busy;
+      act = `<button data-inst ${busy || !tag ? "disabled" : ""} class="${!inst || newer ? "primary" : ""}">${!inst ? "Install" : newer ? "Update to " + esc(tag) : "Reinstall"}</button>`;
+      if (inst && P.records[k.id] && P.records[k.id].kind === "screen") act += ` <button data-rm ${busy ? "disabled" : ""} title="Delete config/${PLUGIN_DIR}/${esc(k.id)}">Remove</button>`;
+    }
+    if (P.busy === k.id) act = '<span class="small">working…</span>';
+    tr.innerHTML = `<td><b>${esc(k.title || k.id)}</b> <span class="small">${esc(k.id)}</span>${k.kind === "printer" ? '<span class="badge">printer plugin</span>' : ""}` +
+      (k.repo ? ` <a class="small" href="https://github.com/${esc(k.repo)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(k.repo)}</a>` : "") +
+      (k.about ? `<div class="about">${esc(k.about)}</div>` : "") + (note ? `<div class="about">${note}</div>` : "") + "</td>" +
+      `<td class="ver">${P.installed ? have : "…"}</td><td class="ver">${latest}</td><td class="act">${act}</td>`;
+    const bi = tr.querySelector("[data-inst]"); if (bi) bi.onclick = () => installPlugin(k, tag);
+    const br = tr.querySelector("[data-rm]"); if (br) br.onclick = () => removePlugin(k);
+    tb.appendChild(tr);
+  }
+}
+async function printBusy(base, pr) {
+  const st = await soft(mrJson(base, "/printer/objects/query?print_stats=state"));
+  const state = st && st.status && st.status.print_stats && st.status.print_stats.state;
+  return (state === "printing" || state === "paused") && !confirm(`${pr.name} is ${state}. Writing plugin files doesn't touch the print, but the screen reloads the plugin. Continue?`);
+}
+async function installPlugin(k, tag) {
+  const pr = printers[printerIdx], base = P.base;
+  if (!pr || P.busy) return;
+  const title = k.title || k.id, say = (t, kind = "") => msg(`${title}: ${t}`, kind);
+  P.busy = k.id; renderPlugins();
+  try {
+    if (await printBusy(base, pr)) return;
+    tag = await latestTag(k.repo, true);
+    const tree = await ghFetch(GH_API + k.repo + "/git/trees/" + encodeURIComponent(tag) + "?recursive=1");
+    if (!tree || !Array.isArray(tree.tree)) throw new Error("GitHub sent no file list");
+    if (tree.truncated) throw new Error("the repository is too big to list");
+    const src = String(k.path || k.id), prefix = src === "" || src === "." ? "" : src.replace(/\/$/, "") + "/";
+    const files = [];
+    for (const e of tree.tree) {
+      if (e.type !== "blob" || typeof e.path !== "string" || !e.path.startsWith(prefix)) continue;
+      const rel = e.path.slice(prefix.length);
+      if (rel.includes("..") || rel.startsWith("/") || rel.startsWith(".") || rel.includes("/.")) continue;  // hidden or climbing out
+      files.push({ path: e.path, rel, size: +e.size || 0 });
+    }
+    const man = files.find((f) => f.rel === "manifest.json");
+    if (!man) throw new Error(`${src}/manifest.json is not in ${tag}`);
+    const total = files.reduce((n, f) => n + f.size, 0);
+    if (files.length > PLUGIN_LIMITS.files || total > PLUGIN_LIMITS.bytes || files.some((f) => f.size > PLUGIN_LIMITS.file))
+      throw new Error(`${files.length} files, ${Math.round(total / 1024)} KB: over HelixScreen's plugin limits`);
+    const get = async (f) => {
+      const b = await ghFetch(GH_RAW + k.repo + "/" + encPath(tag) + "/" + encPath(f.path), false);
+      if (b.size !== f.size) throw new Error(`${f.rel}: got ${b.size} of ${f.size} bytes`);
+      f.blob = b;
+    };
+    await get(man);
+    let m; try { m = JSON.parse(await man.blob.text()); } catch (e) { throw new Error("manifest.json is not valid JSON"); }
+    if (m.id !== k.id) throw new Error(`manifest.json says id "${m.id}", expected "${k.id}"`);
+    const perms = Array.isArray(m.permissions) ? m.permissions : [];
+    const was = !!(P.installed && P.installed[k.id]);
+    const permText = perms.length ? "It asks to:\n" + perms.map((x) => "  • " + (PERM_TEXT[x] || x)).join("\n") : "It asks for no permissions.";
+    if (!confirm(`${was ? "Update" : "Install"} ${m.name || title} ${tag} on ${pr.name}?\n\nFrom github.com/${k.repo}, ${files.length} files, ${Math.round(total / 1024)} KB, into config/${PLUGIN_DIR}/${k.id}.\n\n${permText}\n\nHelixScreen asks you to allow these again when you turn the plugin on.` + (m.helix_version ? `\nNeeds HelixScreen ${m.helix_version}.` : ""))) return;
+    let n = 1;
+    for (const f of files) if (f !== man) { await get(f); n++; }
+    say(`downloaded ${n} files from ${tag}`);
+    const dir = PLUGIN_DIR + "/" + k.id;
+    const before = was ? await listPluginFiles(base, dir).catch(() => []) : [];
+    for (const f of files) if (f !== man) await mrUpload(base, dir + "/" + f.rel, f.blob);
+    await mrUpload(base, dir + "/manifest.json", man.blob);  // last: the screen loads the plugin when the manifest lands
+    const keep = new Set(files.map((f) => f.rel));
+    for (const rel of before) if (!keep.has(rel)) await soft(fetch(base + "/server/files/config/" + encPath(dir + "/" + rel), { method: "DELETE" }));
+    // Recorded like an install from the manager's Get Plugins tab, so Remove is offered there too.
+    if (!was) {
+      P.records[k.id] = { kind: "screen", backend: "Web installer" };
+      await soft(fetch(base + "/server/database/item", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ namespace: PM_NS, key: "installed", value: P.records }) }));
+    }
+    say(was ? `updated to ${tag}. The screen loads the new version within a minute or two.`
+      : `installed ${tag}. On ${pr.name}'s screen: Settings > Plugins > ${m.name || title}, turn it on and allow what it asks for.`, "ok");
+  } catch (e) { say("failed: " + e.message + " (nothing was changed unless a write had started)", "bad"); }
+  finally { P.busy = ""; await readPlugins(); }
+}
+async function removePlugin(k) {
+  const pr = printers[printerIdx], base = P.base, title = k.title || k.id;
+  if (!pr || P.busy || !confirm(`Remove ${title} from ${pr.name}?\n\nDeletes config/${PLUGIN_DIR}/${k.id}. Its settings stored by the screen stay.`)) return;
+  P.busy = k.id; renderPlugins();
+  try {
+    if (await printBusy(base, pr)) return;
+    const r = await fetch(base + "/server/files/directory?path=" + encodeURIComponent(`config/${PLUGIN_DIR}/${k.id}`) + "&force=true", { method: "DELETE", signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 200)}`);
+    delete P.records[k.id];
+    await soft(fetch(base + "/server/database/item", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ namespace: PM_NS, key: "installed", value: P.records }) }));
+    msg(`${title}: removed from ${pr.name}.`, "ok");
+  } catch (e) { msg(`${title}: remove failed: ${e.message}`, "bad"); }
+  finally { P.busy = ""; await readPlugins(); }
+}
+
+// ---------------------------------------------------------------------------
+// Printers (per browser) and subnet scan
+// ---------------------------------------------------------------------------
+function fillPrinterSel() {
+  const s = $("printerSel"); s.innerHTML = "";
+  if (!printers.length) { const o = document.createElement("option"); o.textContent = "No printers yet"; s.appendChild(o); s.disabled = true; return; }
+  s.disabled = false;
+  printers.forEach((p, i) => { const o = document.createElement("option"); o.value = i; o.textContent = p.name || p.url; s.appendChild(o); });
+  s.value = printerIdx;
+}
+function savePrinters() { store("hpm.printers", printers); fillPrinterSel(); }
+function renderPrinterTable() {
+  const tb = $("plistBody"); tb.innerHTML = "";
+  printers.forEach((p, i) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td style="width:35%"><input data-k="name" value="${esc(p.name || "")}" placeholder="Name"></td><td><input data-k="url" value="${esc(p.url || "")}" placeholder="http://192.168.1.50:7125"></td><td style="width:1%"><button data-del title="Remove">✕</button></td>`;
+    tr.querySelectorAll("[data-k]").forEach((inp) => inp.onchange = () => { p[inp.dataset.k] = inp.value.trim(); savePrinters(); });
+    tr.querySelector("[data-del]").onclick = () => { printers.splice(i, 1); printerIdx = Math.min(printerIdx, Math.max(0, printers.length - 1)); savePrinters(); renderPrinterTable(); };
+    tb.appendChild(tr);
+  });
+}
+function addPrinter(name, url) {
+  url = url.replace(/\/$/, "");
+  const i = printers.findIndex((x) => x.url.replace(/\/$/, "") === url);
+  if (i >= 0) printers[i].name = printers[i].name || name; else printers.push({ name, url });
+  savePrinters(); renderPrinterTable();
+}
+// A Moonraker that blocks this page's origin still answers a no-cors request,
+// so it shows up as "found, blocked" instead of disappearing.
+async function probe(ip, port) {
+  const url = `http://${ip}:${port}`;
+  const t0 = performance.now();
+  try {
+    const r = await fetch(url + "/server/info", { cache: "no-store", signal: AbortSignal.timeout(1500) });
+    if (r.ok) return { url, ok: true };
+  } catch (e) {
+    if (e.name === "TimeoutError" || performance.now() - t0 > 1400) return null;
+  }
+  try { await fetch(url + "/server/info", { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(1500) }); return { url, ok: false }; }
+  catch (e) { return null; }
+}
+function guessSubnet() {
+  const ip4 = /^(\d+)\.(\d+)\.(\d+)\.\d+$/;
+  const m = location.hostname.match(ip4) || printers.map((p) => { try { return new URL(p.url).hostname.match(ip4); } catch (e) { return null; } }).find(Boolean);
+  return m ? `${m[1]}.${m[2]}.${m[3]}` : "192.168.1";
+}
+async function runScan() {
+  const net = $("scanNet").value.trim().replace(/\.$/, ""), port = parseInt($("scanPort").value, 10) || 7125;
+  if (!/^\d+\.\d+\.\d+$/.test(net)) { $("scanStatus").textContent = "Subnet must look like 192.168.1"; return; }
+  store("hpm.scanNet", net);
+  $("btnScanGo").disabled = true; $("scanList").innerHTML = "";
+  const ips = Array.from({ length: 254 }, (_, i) => `${net}.${i + 1}`);
+  let done = 0, next = 0, found = 0;
+  async function worker() {
+    while (next < ips.length) {
+      const ip = ips[next++];
+      const hit = await probe(ip, port);
+      $("scanStatus").textContent = `${++done}/254…`;
+      if (!hit) continue;
+      found++;
+      const row = document.createElement("div"); row.className = "pal";
+      if (!hit.ok) {
+        row.innerHTML = `<span><b>${esc(hit.url)}</b><br><span class="small">Moonraker found, but it blocks this page. Add <code>${esc(location.origin)}</code> to [authorization] cors_domains in its moonraker.conf, restart Moonraker, then scan again.</span></span>`;
+      } else {
+        const info = await soft(mrJson(hit.url, "/printer/info"));
+        const name = (info && info.hostname) || ip;
+        row.innerHTML = `<span><b>${esc(name)}</b> <span class="small">${esc(hit.url)}</span></span>`;
+        const b = document.createElement("button"); b.textContent = "Add";
+        b.onclick = () => { addPrinter(name, hit.url); b.disabled = true; b.textContent = "Added"; };
+        row.appendChild(b);
+      }
+      $("scanList").appendChild(row);
+    }
+  }
+  await Promise.all(Array.from({ length: 32 }, worker));
+  $("scanStatus").textContent = `Done: ${found} Moonraker found.`;
+  $("btnScanGo").disabled = false;
+}
+
+$("printerSel").onchange = (e) => { printerIdx = +e.target.value; store("hpm.printerIdx", printerIdx); readPlugins(); };
+$("btnPlRead").onclick = () => { P.latest = {}; P.catalog = null; readPlugins(); };
+$("btnPrinters").onclick = () => { renderPrinterTable(); $("scanNet").value = load("hpm.scanNet", "") || guessSubnet(); $("dlgPrinters").showModal(); };
+$("btnAddPrinter").onclick = () => { printers.push({ name: "", url: "http://" }); savePrinters(); renderPrinterTable(); };
+$("btnScanGo").onclick = runScan;
+$("btnClosePrinters").onclick = () => { $("dlgPrinters").close(); printerIdx = Math.min(printerIdx, Math.max(0, printers.length - 1)); fillPrinterSel(); readPlugins(); };
+
+if (location.protocol === "https:") {
+  $("httpsNote").hidden = false;
+  $("httpsNote").innerHTML = `This page runs on <code>${esc(location.origin)}</code> over HTTPS, so it can reach printers only in <b>Chrome or Edge 142 or newer</b>: allow <b>local network access</b> when the browser asks. Each printer's <code>moonraker.conf</code> also needs <code>${esc(location.origin)}</code> under <code>[authorization] cors_domains</code>. Other browsers: <a href="index.html" download="helix-plugins-manager.html">download this page</a> and open it from a web server on your own network.`;
+}
+fillPrinterSel();
+if (printers.length) readPlugins(); else { loadCatalog().then(renderPlugins); $("plStatus").textContent = "Add your printer under Printers… to start."; }
+</script>
+</body>
+</html>

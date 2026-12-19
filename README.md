@@ -26,6 +26,14 @@ It works with the printer's own plugin manager:
 
 HelixScreen itself (`helixscreen`) and DeltaKit Updater (`deltakit-updater`) are never listed and can never be switched from this screen. This plugin (`helix-plugin-manager`) is listed as "On (this screen)" but can't be turned off from here either. Use the `PLUGINS` window in Mainsail or Fluidd for both.
 
+## Install from your browser (no SSH)
+
+[Helix Plugins Manager (web)](https://projects.die-hard.net/tools/helix-plugins/) is a web page that installs and updates HelixScreen plugins, this one included, on a printer through its Moonraker: no SSH, no restart. Pick the printer, press **Install** next to Helix Plugins Manager, then turn it on on the screen (Settings > Plugins). From then on its Get Plugins tab installs the rest. The page is [`web/index.html`](web/index.html).
+
+- It installs a plugin's folder from its latest GitHub release into `config/helixscreen/plugins/<id>`, the way the HelixScreen tab does. Printer plugins and plugins that update another way (a git clone with an update entry, a U1 update script) are listed but left alone.
+- On projects.die-hard.net (HTTPS) it works in Chrome or Edge 142 or newer: allow **local network access** when asked, and add `https://projects.die-hard.net` to `[authorization] cors_domains` in the printer's `moonraker.conf`. With other browsers, save `web/index.html` and serve it from a plain `http://` web server on your network (that server's address goes in `cors_domains` instead).
+- The screen-only install is all of Helix Plugins Manager on Zmod, the FLSun T1 and Kiln. On the Snapmaker U1, the System and Updates tabs also need the [U1 install](#install-on-the-u1).
+
 ## Zmod
 
 - **Plugins:** each `[update_manager <name>]` entry of type `git_repo` whose path is in `mod_data/plugins/`. It reads `moonraker.conf`, `mod_data/extra_plugins.moonraker.conf`, `mod_data/plugins.moonraker.conf` and `mod_data/user.moonraker.conf`. These entries are the plugins that `ENABLE_PLUGIN` accepts.
