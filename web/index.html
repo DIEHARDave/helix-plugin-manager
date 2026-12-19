@@ -47,6 +47,9 @@ a.gh.new { color: var(--warn); }
 .tabs button:first-child { border-radius: 6px 0 0 6px; }
 .tabs button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
 .tabs button.active { background: #1f4f86; border-color: #2d6bb3; }
+td.fold { cursor: pointer; user-select: none; }
+td.fold:hover { color: var(--accent); }
+td.fold .count { color: var(--dim); font-weight: 400; }
 td.sub { font-weight: 600; font-size: 13px; padding: 12px 6px 4px; border-bottom: 1px solid var(--line); border-left: 3px solid var(--accent); }
 td.sub .small { font-weight: 400; margin-left: 6px; }
 td.sect { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; padding-top: 14px; }
@@ -235,11 +238,23 @@ function vcmp(a, b) {
   for (let i = 0; i < Math.max(x.length, y.length); i++) { const p = x[i] || 0, q = y[i] || 0; if (p !== q) return p < q ? -1 : 1; }
   return 0;
 }
+// GitHub allows 60 API requests an hour per network without a login, shared
+// with the printers' screens. So answers are kept in this browser: a repo's
+// latest release for LATEST_TTL (Refresh asks again after REFRESH_MIN), a
+// release's file list for good (a tag's files don't change). Once GitHub says
+// the hour is used up, nothing is asked until it resets.
+const LATEST_TTL = 30 * 60000, REFRESH_MIN = 5 * 60000;
+const ghCache = load("hpm.gh", {});
+const ghSave = () => store("hpm.gh", ghCache);
+const limitMsg = (t) => "GitHub's hourly limit for your network is used up (60 lookups an hour without a GitHub login, shared with your printers' screens)" + (t ? `; it resets at ${new Date(t * 1000).toLocaleTimeString()}` : "");
 async function ghFetch(url, json = true) {
+  const api = url.startsWith(GH_API), until = load("hpm.ghBlocked", 0);
+  if (api && until * 1000 > Date.now()) throw new Error(limitMsg(until));
   const r = await fetch(url, { cache: "no-store", headers: json ? { Accept: "application/vnd.github+json" } : {}, signal: AbortSignal.timeout(30000) });
-  if (r.status === 403 && r.headers.get("x-ratelimit-remaining") === "0") {
+  if ((r.status === 403 || r.status === 429) && r.headers.get("x-ratelimit-remaining") === "0") {
     const t = +r.headers.get("x-ratelimit-reset");
-    throw new Error("GitHub's hourly limit for this network is used up" + (t ? `; try again after ${new Date(t * 1000).toLocaleTimeString()}` : ""));
+    if (t) store("hpm.ghBlocked", t);
+    throw new Error(limitMsg(t));
   }
   if (!r.ok) throw new Error(`${r.status} from ${new URL(url).hostname}`);
   return json ? r.json() : r.blob();
@@ -258,8 +273,13 @@ async function loadCatalog() {
 }
 async function latestTag(repo, fresh = false) {
   if (!fresh && P.latest[repo]) return P.latest[repo];
+  const c = ghCache["latest:" + repo];
+  if (c && Date.now() - c.t < (fresh ? REFRESH_MIN : LATEST_TTL)) {
+    const p = Promise.resolve(c.v); p.v = c.v; P.latest[repo] = p; return p;
+  }
   const p = ghFetch(GH_API + repo + "/releases/latest").then((j) => {
     if (!j || !j.tag_name) throw new Error("no release on GitHub");
+    ghCache["latest:" + repo] = { v: j.tag_name, t: Date.now() }; ghSave();
     return (p.v = j.tag_name);
   }, (e) => { p.e = e.message; throw e; });
   P.latest[repo] = p; p.catch(() => {});
@@ -317,7 +337,10 @@ async function readPlugins() {
   $("plStatus").textContent = `${pr.name}: ${Object.keys(P.installed).length} HelixScreen plugin(s) in config/${PLUGIN_DIR}.` + (P.catErr ? " " + P.catErr : "");
   renderPlugins();
   // Latest releases, filled in as they arrive.
-  for (const k of rows()) if (k.repo) latestTag(k.repo).then(() => renderPlugins(), () => renderPlugins());
+  const until = load("hpm.ghBlocked", 0);
+  if (until * 1000 > Date.now()) $("plStatus").textContent += " " + limitMsg(until) + ". Versions show again after that.";
+  const fresh = P.fresh; P.fresh = false;
+  for (const k of rows()) if (k.repo) latestTag(k.repo, fresh).then(() => renderPlugins(), () => renderPlugins());
 }
 // Catalog entries, then folders the catalog doesn't know.
 function rows() {
@@ -381,18 +404,26 @@ async function installPlugin(k, tag) {
   P.busy = k.id; renderPlugins();
   try {
     if (await printBusy(base, pr)) return;
-    tag = await latestTag(k.repo, true);
-    const tree = await ghFetch(GH_API + k.repo + "/git/trees/" + encodeURIComponent(tag) + "?recursive=1");
-    if (!tree || !Array.isArray(tree.tree)) throw new Error("GitHub sent no file list");
-    if (tree.truncated) throw new Error("the repository is too big to list");
+    tag = await latestTag(k.repo);
     const src = String(k.path || k.id), prefix = src === "" || src === "." ? "" : src.replace(/\/$/, "") + "/";
-    const files = [];
-    for (const e of tree.tree) {
-      if (e.type !== "blob" || typeof e.path !== "string" || !e.path.startsWith(prefix)) continue;
-      const rel = e.path.slice(prefix.length);
-      if (rel.includes("..") || rel.startsWith("/") || rel.startsWith(".") || rel.includes("/.")) continue;  // hidden or climbing out
-      files.push({ path: e.path, rel, size: +e.size || 0 });
+    const tkey = `tree:${k.repo}@${tag}:${prefix}`;
+    let files = ghCache[tkey];
+    if (!Array.isArray(files)) {
+      const tree = await ghFetch(GH_API + k.repo + "/git/trees/" + encodeURIComponent(tag) + "?recursive=1");
+      if (!tree || !Array.isArray(tree.tree)) throw new Error("GitHub sent no file list");
+      if (tree.truncated) throw new Error("the repository is too big to list");
+      files = [];
+      for (const e of tree.tree) {
+        if (e.type !== "blob" || typeof e.path !== "string" || !e.path.startsWith(prefix)) continue;
+        const rel = e.path.slice(prefix.length);
+        if (rel.includes("..") || rel.startsWith("/") || rel.startsWith(".") || rel.includes("/.")) continue;  // hidden or climbing out
+        files.push({ path: e.path, rel, size: +e.size || 0 });
+      }
+      // Keep only this tag's list for this plugin.
+      for (const key of Object.keys(ghCache)) if (key.startsWith(`tree:${k.repo}@`) && key.endsWith(":" + prefix)) delete ghCache[key];
+      ghCache[tkey] = files; ghSave();
     }
+    files = files.map((f) => ({ ...f }));
     const man = files.find((f) => f.rel === "manifest.json");
     if (!man) throw new Error(`${src}/manifest.json is not in ${tag}`);
     const total = files.reduce((n, f) => n + f.size, 0);
@@ -842,10 +873,27 @@ function renderPrinter() {
   $("ppStatus").innerHTML = head;
   const own = $("zmodOwn"); if (own) own.onchange = () => { store("hpm.zmodOwn", own.checked); readPrinterPlugins(); };
   const tb = $("ppBody"); tb.innerHTML = "";
-  const row = (r, cells, acts) => { const tr = document.createElement("tr"); tr.innerHTML = cells; for (const [sel, fn] of acts) { const b = tr.querySelector(sel); if (b) b.onclick = fn; } tb.appendChild(tr); };
-  const sect = (t) => { const tr = document.createElement("tr"); tr.innerHTML = `<td colspan="4" class="sect">${t}</td>`; tb.appendChild(tr); };
+  // Every heading folds its rows away (a click on it); what is folded is kept in this browser.
+  const folded = new Set(load("hpm.folded", []));
+  let curSect = "", curSub = "";
+  const keyOf = (t) => `${Q.fw}:${String(t).replace(/<[^>]*>/g, "")}`;
+  const toggle = (k) => { if (folded.has(k)) folded.delete(k); else folded.add(k); store("hpm.folded", [...folded]); Q.shown = ""; renderPrinter(); };
+  const heading = (cls, t, note, n, k, hide) => {
+    const tr = document.createElement("tr"); tr.hidden = hide;
+    tr.innerHTML = `<td colspan="4" class="${cls} fold" title="Click to ${folded.has(k) ? "show" : "hide"} these">${folded.has(k) ? "▸" : "▾"} ${t}${n != null ? ` <span class="count">(${n})</span>` : ""}${note ? ` <span class="small">${note}</span>` : ""}</td>`;
+    tr.firstChild.onclick = () => toggle(k);
+    tb.appendChild(tr);
+  };
+  const row = (r, cells, acts) => {
+    const tr = document.createElement("tr"); tr.innerHTML = cells;
+    for (const [sel, fn] of acts) { const b = tr.querySelector(sel); if (b) b.onclick = fn; }
+    tr.hidden = folded.has(curSect) || (!!curSub && folded.has(curSub));
+    tb.appendChild(tr);
+  };
+  const sect = (t, n) => { curSect = keyOf(t); curSub = ""; heading("sect", t, "", n, curSect, false); };
+  const note = (t) => { const tr = document.createElement("tr"); tr.hidden = folded.has(curSect); tr.innerHTML = `<td colspan="4" class="small" style="padding:8px 6px">${t}</td>`; tb.appendChild(tr); };
   // Kiln: groups by where a plugin comes from, each under its own subheading.
-  const sub = (t, note) => { const tr = document.createElement("tr"); tr.innerHTML = `<td colspan="4" class="sub">${t}${note ? ` <span class="small">${note}</span>` : ""}</td>`; tb.appendChild(tr); };
+  const sub = (t, nt, n) => { curSub = keyOf(curSect + "/" + t); heading("sub", t, nt, n, curSub, folded.has(curSect)); };
   const KILN_GROUPS = [
     ["shipped", "Built into Kiln OS", "come with Kiln OS; turn them on or off"],
     ["kiln", "Kiln's own plugins", "from Kiln's catalog, made and pinned by the Kiln OS project"],
@@ -853,8 +901,8 @@ function renderPrinter() {
     ["hand", "Installed by hand", "not from Kiln's catalog: they update through their own Software Updates entry"],
   ];
   const kilnGroup = (r) => r.source === "shipped" ? "shipped" : r.community ? "community" : (r.pinned || r.fromCatalog) ? "kiln" : "hand";
-  const grouped = (list, groups, of) => groups.flatMap(([g, t, note]) => { const m = list.filter((x) => of(x) === g); return m.length ? [{ head: [t, note] }, ...m] : []; });
-  if (Q.fw && !Q.err) sect("Installed");
+  const grouped = (list, groups, of) => groups.flatMap(([g, t, nt]) => { const m = list.filter((x) => of(x) === g); return m.length ? [{ head: [t, nt, m.length] }, ...m] : []; });
+  if (Q.fw && !Q.err) sect("Installed", Q.rows.length);
   const rowsShown = Q.fw === "kiln" ? grouped(Q.rows, KILN_GROUPS, kilnGroup) : Q.rows;
   for (const r of rowsShown) {
     if (r.head) { sub(...r.head); continue; }
@@ -882,8 +930,8 @@ function renderPrinter() {
     ]);
   }
   if (Q.fw && !Q.err) {
-    sect(Q.fw === "kiln" ? "Kiln's catalog" : Q.fw === "deltakit" ? "More from DeltaKit Updater" : "Get more (catalog)");
-    if (!Q.more.length) sect('<span class="small">Nothing more to install here.</span>');
+    sect(Q.fw === "kiln" ? "Kiln's catalog" : Q.fw === "deltakit" ? "More from DeltaKit Updater" : "Get more (catalog)", Q.more.length);
+    if (!Q.more.length) note("Nothing more to install here.");
   }
   const moreShown = Q.fw === "kiln" ? grouped(Q.more, [
     ["kiln", "Kiln's own plugins", "made and pinned by the Kiln OS project"],
@@ -1037,7 +1085,7 @@ async function runScan() {
 }
 
 $("printerSel").onchange = (e) => { printerIdx = +e.target.value; store("hpm.printerIdx", printerIdx); P.base = ""; readTab(); };
-$("btnPlRead").onclick = () => { P.latest = {}; P.catalog = null; P.base = ""; readTab(); };
+$("btnPlRead").onclick = () => { P.latest = {}; P.fresh = true; P.catalog = null; P.base = ""; readTab(); };
 $("btnAbout").onclick = () => $("dlgAbout").showModal();
 $("btnAboutClose").onclick = () => $("dlgAbout").close();
 $("btnPrinters").onclick = () => { renderPrinterTable(); $("scanNet").value = load("hpm.scanNet", "") || guessSubnet(); $("dlgPrinters").showModal(); };
