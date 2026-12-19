@@ -49,12 +49,13 @@ td.sect { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-
 .site-footer a { color: var(--accent); }
 .site-footer .kofi img { display: block; margin: 8px 0; }
 .site-footer { position: relative; }
-.site-footer .fold { position: absolute; top: 10px; right: 0; padding: 1px 8px; font-size: 12px; }
-.site-footer .line { display: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 70px; font-size: 12px; }
+.site-footer .fold { position: absolute; top: -1px; right: 0; transform: translateY(-100%); padding: 0 12px; font-size: 14px; line-height: 15px;
+  color: var(--dim); background: var(--bg); border: 1px solid var(--line); border-bottom-color: var(--bg); border-radius: 6px 6px 0 0; }
+.site-footer .fold:hover { color: var(--accent); }
+.site-footer .line { display: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
 .site-footer.small { margin-top: 18px; padding-top: 6px; }
 .site-footer.small .full { display: none; }
 .site-footer.small .line { display: block; }
-.site-footer.small .fold { top: 4px; }
 #msgs { flex: 1; max-height: 120px; overflow-y: auto; }
 .msg { font-size: 12px; padding: 4px 8px; border-radius: 6px; margin: 2px 0; background: var(--panel2); white-space: pre-wrap; }
 .msg.bad { border-left: 3px solid var(--bad); } .msg.warn { border-left: 3px solid var(--warn); } .msg.ok { border-left: 3px solid var(--ok); }
@@ -91,7 +92,7 @@ table.plist input { width: 100%; }
   </section>
 </main>
 <footer class="site-footer" id="siteFooter">
-  <button class="fold" id="btnFold" title="Shrink the footer to one line">Shrink</button>
+  <button class="fold" id="btnFold" title="Shrink the footer to one line" aria-label="Shrink the footer">▾</button>
   <div class="full">
   <p>Printer Plugins Manager is part of <a href="https://projects.die-hard.net/">DIEHARDave's Workshop</a>: open-source tools and plugins for 3D printers. It runs entirely in your browser and talks only to your printers and GitHub. <a href="https://github.com/DIEHARDave/helix-plugin-manager/tree/main/web">Source on GitHub</a>.</p>
   <p>These projects are for fun, but they do cost time and money. Helping cover the costs keeps the fun going and is great motivation!</p>
@@ -144,8 +145,9 @@ function msg(text, kind = "") {
 // The footer: full, or one line (kept in this browser)
 function setFooterSmall(small) {
   $("siteFooter").classList.toggle("small", small); store("hpm.footerSmall", small);
-  $("btnFold").textContent = small ? "Expand" : "Shrink";
+  $("btnFold").textContent = small ? "▴" : "▾";
   $("btnFold").title = small ? "Show the whole footer" : "Shrink the footer to one line";
+  $("btnFold").setAttribute("aria-label", small ? "Expand the footer" : "Shrink the footer");
 }
 $("btnFold").onclick = () => setFooterSmall(!$("siteFooter").classList.contains("small"));
 setFooterSmall(load("hpm.footerSmall", false));
