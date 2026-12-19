@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Printer Plugins Manager</title>
+<script>/* Inside Printer Tools (?embed): its top bar has the logo, footer and shared buttons. */ if (/[?&]embed(=|&|$)/.test(location.search)) document.documentElement.classList.add("embed");</script>
+
 <style>
 :root { --bg: #14161a; --panel: #1d2026; --panel2: #252932; --line: #343a46; --text: #e6e8ec; --dim: #9aa1ad; --accent: #4ea1ff; --warn: #f0b429; --bad: #ef5350; --ok: #4caf50; }
 * { box-sizing: border-box; }
@@ -39,6 +41,7 @@ table.pl .about { color: var(--dim); font-size: 12px; margin-top: 2px; }
 .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--line); color: var(--dim); margin-left: 6px; }
 .badge.up { color: var(--warn); border-color: #7a6a3a; }
 .badge.ok { color: var(--ok); border-color: #2f6b33; }
+.embed header a.home, .embed #btnPrinters, .embed #btnAbout, .embed .site-footer { display: none !important; }
 a.gh { color: var(--accent); font-size: 12px; font-weight: 600; text-decoration: none; margin-left: 2px; }
 a.gh:hover { text-decoration: underline; }
 a.gh.new { color: var(--warn); }
@@ -168,6 +171,8 @@ if (location.protocol === "https:") {
 }
 
 const $ = (id) => document.getElementById(id);
+const EMBEDDED = document.documentElement.classList.contains("embed");
+const NO_PRINTER = EMBEDDED ? "Add your printers with Printers… in the top bar to start." : "Add your printer under Printers… to start.";
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
@@ -351,7 +356,7 @@ async function readPlugins() {
   $("plStatus").textContent = "Reading…"; renderPlugins();
   if (!P.catalog || P.catErr) await loadCatalog();
   renderPlugins();
-  if (!pr) { $("plStatus").textContent = "Add a printer first (Printers…)."; return; }
+  if (!pr) { $("plStatus").textContent = NO_PRINTER; return; }
   const base = P.base;
   try {
     await mrJson(base, "/server/info");
@@ -649,7 +654,7 @@ async function readPrinterPlugins(quiet = false) {
   // A quiet re-read keeps the table on screen until the new data is in.
   Q.base = pr ? pr.url.replace(/\/$/, "") : ""; Q.err = ""; Q.note = "";
   if (!quiet) { Q.rows = []; Q.more = []; Q.fw = null; renderPrinter(); }
-  if (!pr) { Q.err = "Add a printer first (Printers…)."; renderPrinter(); return; }
+  if (!pr) { Q.err = NO_PRINTER; renderPrinter(); return; }
   const base = Q.base;
   if (!P.catalog || P.catErr) await loadCatalog();
   try { await mrJson(base, "/server/info"); }
@@ -1137,6 +1142,9 @@ wsOnChange((list) => {
   printerIdx = Math.max(0, printers.findIndex((p) => p.url === cur));
   fillPrinterSel();
   printers.forEach((pr) => { if (!pr.name) renameIfHostname(pr); });  // added elsewhere without a name
+  // The selected printer is a different one now (or the first one arrived): read it.
+  const now = printers[printerIdx] && wsNorm(printers[printerIdx].url);
+  if (now !== cur) { P.base = ""; readTab(); }
   if ($("dlgPrinters").open) renderPrinterTable();
 });
 function renderPrinterTable() {
@@ -1223,7 +1231,7 @@ if (location.protocol === "https:") {
 fillPrinterSel();
 printers.forEach((pr) => renameIfHostname(pr));
 setTab(tab);
-if (!printers.length) { loadCatalog().then(renderPlugins); $("plStatus").textContent = "Add your printer under Printers… to start."; Q.err = "Add your printer under Printers… to start."; renderPrinter(); }
+if (!printers.length) { loadCatalog().then(renderPlugins); $("plStatus").textContent = NO_PRINTER; Q.err = NO_PRINTER; renderPrinter(); }
 </script>
 </body>
 </html>
