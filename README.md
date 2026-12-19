@@ -28,7 +28,7 @@ HelixScreen itself (`helixscreen`) and DeltaKit Updater (`deltakit-updater`) are
 
 ## Install from your browser (no SSH)
 
-[Helix Plugins Manager (web)](https://projects.die-hard.net/tools/helix-plugins/) is the same manager as a web page, working through the printer's Moonraker: no SSH. The page is [`web/index.html`](web/index.html). It has two tabs:
+[Printer Plugins Manager](https://projects.die-hard.net/tools/printer-plugins/) is the same manager as a web page, working through the printer's Moonraker: no SSH. The page is [`web/index.html`](web/index.html). It has two tabs:
 
 - **Printer plugins** finds the printer's plugin manager and uses it: turn plugins on or off, update them (Moonraker's update manager), install more and remove them.
   - **Zmod:** `ENABLE_PLUGIN` / `DISABLE_PLUGIN`. Install adds the plugin's `[update_manager]` section from [the catalog](catalog.json) to `mod_data/user.moonraker.conf` (the old file is kept as `.bak`), then `ENABLE_PLUGIN` downloads it. Remove takes the section out again; only plugins whose section is in `user.moonraker.conf` can be removed here. Zmod's own plugins that are off are hidden unless you tick the box. After an update the page offers Zmod's `REBOOT`.

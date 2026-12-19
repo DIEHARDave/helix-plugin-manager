@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Helix Plugins Manager (web)</title>
+<title>Printer Plugins Manager</title>
 <style>
 :root { --bg: #14161a; --panel: #1d2026; --panel2: #252932; --line: #343a46; --text: #e6e8ec; --dim: #9aa1ad; --accent: #4ea1ff; --warn: #f0b429; --bad: #ef5350; --ok: #4caf50; }
 * { box-sizing: border-box; }
@@ -41,8 +41,13 @@ table.pl .about { color: var(--dim); font-size: 12px; margin-top: 2px; }
 .tabs button.active { background: #1f4f86; border-color: #2d6bb3; }
 td.sect { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; padding-top: 14px; }
 .pane[hidden] { display: none; }
-footer { display: flex; gap: 10px; align-items: flex-start; padding: 6px 16px; background: var(--panel); border-top: 1px solid var(--line); position: sticky; bottom: 0; }
-footer[hidden] { display: none; }
+#footer { display: flex; gap: 10px; align-items: flex-start; padding: 6px 16px; background: var(--panel); border-top: 1px solid var(--line); position: sticky; bottom: 0; }
+#footer[hidden] { display: none; }
+.site-footer { max-width: 1100px; margin: 28px 18px 18px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
+.site-footer p { margin: 6px 0; }
+.site-footer nav { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; }
+.site-footer a { color: var(--accent); }
+.site-footer .kofi img { display: block; margin: 8px 0; }
 #msgs { flex: 1; max-height: 120px; overflow-y: auto; }
 .msg { font-size: 12px; padding: 4px 8px; border-radius: 6px; margin: 2px 0; background: var(--panel2); white-space: pre-wrap; }
 .msg.bad { border-left: 3px solid var(--bad); } .msg.warn { border-left: 3px solid var(--warn); } .msg.ok { border-left: 3px solid var(--ok); }
@@ -57,7 +62,7 @@ table.plist input { width: 100%; }
 </head>
 <body>
 <header>
-  <h1>Helix Plugins Manager <span class="small">(web)</span></h1>
+  <h1>Printer Plugins Manager</h1>
   <select id="printerSel" title="Printer"></select>
   <button id="btnPlRead" class="primary" title="Read the printer's plugins again">Refresh</button>
   <span class="spacer"></span>
@@ -78,6 +83,20 @@ table.plist input { width: 100%; }
   <table class="pl"><thead><tr><th>Plugin</th><th>On the printer</th><th>Latest</th><th></th></tr></thead><tbody id="plBody"></tbody></table>
   </section>
 </main>
+<footer class="site-footer">
+  <p>Printer Plugins Manager is part of <a href="https://projects.die-hard.net/">DIEHARDave's Workshop</a>: open-source tools and plugins for 3D printers. It runs entirely in your browser and talks only to your printers and GitHub. <a href="https://github.com/DIEHARDave/helix-plugin-manager/tree/main/web">Source on GitHub</a>.</p>
+  <p>These projects are for fun, but they do cost time and money. Helping cover the costs keeps the fun going and is great motivation!</p>
+  <a class="kofi" href="https://ko-fi.com/DIEHARDave" rel="noopener" target="_blank"><img src="https://storage.ko-fi.com/cdn/brandasset/v2/support_me_on_kofi_blue.png" alt="Support me on Ko-fi" width="198" height="40"></a>
+  <nav aria-label="Footer">
+    <a href="https://projects.die-hard.net/tools">More tools</a>
+    <a href="https://projects.die-hard.net/about">About</a>
+    <a href="https://projects.die-hard.net/contact">Contact</a>
+    <a href="https://projects.die-hard.net/privacy">Privacy</a>
+    <a href="https://github.com/DIEHARDave">GitHub</a>
+    <a href="https://ko-fi.com/DIEHARDave" rel="noopener">Ko-fi</a>
+  </nav>
+  <p>© 2026 DIEHARDave's Workshop</p>
+</footer>
 <footer id="footer" hidden><div id="msgs"></div><button id="btnClearMsgs" title="Clear messages">✕</button></footer>
 
 <dialog id="dlgPrinters">
@@ -895,7 +914,7 @@ $("btnClosePrinters").onclick = () => { $("dlgPrinters").close(); printerIdx = M
 
 if (location.protocol === "https:") {
   $("httpsNote").hidden = false;
-  $("httpsNote").innerHTML = `This page runs on <code>${esc(location.origin)}</code> over HTTPS, so it can reach printers only in <b>Chrome or Edge 142 or newer</b>: allow <b>local network access</b> when the browser asks. Each printer's <code>moonraker.conf</code> also needs <code>${esc(location.origin)}</code> under <code>[authorization] cors_domains</code>. Other browsers: <a href="index.html" download="helix-plugins-manager.html">download this page</a> and open it from a web server on your own network.`;
+  $("httpsNote").innerHTML = `This page runs on <code>${esc(location.origin)}</code> over HTTPS, so it can reach printers only in <b>Chrome or Edge 142 or newer</b>: allow <b>local network access</b> when the browser asks. Each printer's <code>moonraker.conf</code> also needs <code>${esc(location.origin)}</code> under <code>[authorization] cors_domains</code>. Other browsers: <a href="index.html" download="printer-plugins-manager.html">download this page</a> and open it from a web server on your own network.`;
 }
 fillPrinterSel();
 setTab(tab);
