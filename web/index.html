@@ -48,6 +48,13 @@ td.sect { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-
 .site-footer nav { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; }
 .site-footer a { color: var(--accent); }
 .site-footer .kofi img { display: block; margin: 8px 0; }
+.site-footer { position: relative; }
+.site-footer .fold { position: absolute; top: 10px; right: 0; padding: 1px 8px; font-size: 12px; }
+.site-footer .line { display: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 70px; font-size: 12px; }
+.site-footer.small { margin-top: 18px; padding-top: 6px; }
+.site-footer.small .full { display: none; }
+.site-footer.small .line { display: block; }
+.site-footer.small .fold { top: 4px; }
 #msgs { flex: 1; max-height: 120px; overflow-y: auto; }
 .msg { font-size: 12px; padding: 4px 8px; border-radius: 6px; margin: 2px 0; background: var(--panel2); white-space: pre-wrap; }
 .msg.bad { border-left: 3px solid var(--bad); } .msg.warn { border-left: 3px solid var(--warn); } .msg.ok { border-left: 3px solid var(--ok); }
@@ -83,7 +90,9 @@ table.plist input { width: 100%; }
   <table class="pl"><thead><tr><th>Plugin</th><th>On the printer</th><th>Latest</th><th></th></tr></thead><tbody id="plBody"></tbody></table>
   </section>
 </main>
-<footer class="site-footer">
+<footer class="site-footer" id="siteFooter">
+  <button class="fold" id="btnFold" title="Shrink the footer to one line">Shrink</button>
+  <div class="full">
   <p>Printer Plugins Manager is part of <a href="https://projects.die-hard.net/">DIEHARDave's Workshop</a>: open-source tools and plugins for 3D printers. It runs entirely in your browser and talks only to your printers and GitHub. <a href="https://github.com/DIEHARDave/helix-plugin-manager/tree/main/web">Source on GitHub</a>.</p>
   <p>These projects are for fun, but they do cost time and money. Helping cover the costs keeps the fun going and is great motivation!</p>
   <a class="kofi" href="https://ko-fi.com/DIEHARDave" rel="noopener" target="_blank"><img src="https://storage.ko-fi.com/cdn/brandasset/v2/support_me_on_kofi_blue.png" alt="Support me on Ko-fi" width="198" height="40"></a>
@@ -96,6 +105,8 @@ table.plist input { width: 100%; }
     <a href="https://ko-fi.com/DIEHARDave" rel="noopener">Ko-fi</a>
   </nav>
   <p>© 2026 DIEHARDave's Workshop</p>
+</div>
+  <p class="line">Part of <a href="https://projects.die-hard.net/">DIEHARDave's Workshop</a> · <a href="https://projects.die-hard.net/tools">More tools</a> · <a href="https://github.com/DIEHARDave/helix-plugin-manager/tree/main/web">Source on GitHub</a> · <a href="https://projects.die-hard.net/privacy">Privacy</a> · <a href="https://ko-fi.com/DIEHARDave" rel="noopener">Support on Ko-fi ♥</a> · © 2026 DIEHARDave's Workshop</p>
 </footer>
 <footer id="footer" hidden><div id="msgs"></div><button id="btnClearMsgs" title="Clear messages">✕</button></footer>
 
@@ -130,6 +141,14 @@ function msg(text, kind = "") {
   const d = document.createElement("div"); d.className = "msg " + kind; d.textContent = text;
   $("msgs").prepend(d); $("footer").hidden = false;
 }
+// The footer: full, or one line (kept in this browser)
+function setFooterSmall(small) {
+  $("siteFooter").classList.toggle("small", small); store("hpm.footerSmall", small);
+  $("btnFold").textContent = small ? "Expand" : "Shrink";
+  $("btnFold").title = small ? "Show the whole footer" : "Shrink the footer to one line";
+}
+$("btnFold").onclick = () => setFooterSmall(!$("siteFooter").classList.contains("small"));
+setFooterSmall(load("hpm.footerSmall", false));
 $("btnClearMsgs").onclick = () => { $("msgs").innerHTML = ""; $("footer").hidden = true; };
 
 let printers = load("hpm.printers", []);
