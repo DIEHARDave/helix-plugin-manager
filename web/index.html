@@ -47,6 +47,8 @@ a.gh.new { color: var(--warn); }
 .tabs button:first-child { border-radius: 6px 0 0 6px; }
 .tabs button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
 .tabs button.active { background: #1f4f86; border-color: #2d6bb3; }
+td.sub { font-weight: 600; font-size: 13px; padding: 12px 6px 4px; border-bottom: 1px solid var(--line); border-left: 3px solid var(--accent); }
+td.sub .small { font-weight: 400; margin-left: 6px; }
 td.sect { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; padding-top: 14px; }
 .pane[hidden] { display: none; }
 #footer { display: flex; gap: 10px; align-items: flex-start; padding: 6px 16px; background: var(--panel); border-top: 1px solid var(--line); position: sticky; bottom: 0; }
@@ -733,6 +735,15 @@ async function loadKiln(base) {
   }).sort((a, b) => (a.source === "shipped") - (b.source === "shipped") || a.name.localeCompare(b.name));
   Q.more = Object.entries(st.catalog || {}).filter(([, c]) => !c.installed).map(([name, c]) => ({ name, title: c.title || name, about: c.description || "",
     community: !!c.community, author: c.author || "", compatible: c.compatible !== false, reason: c.reason || "", root: !!c.root, repo: repoOf(c.url) }));
+  // A Kiln catalog plugin that is installed under another name (an old name,
+  // or by hand): our catalog knows its names, so it isn't offered twice.
+  const have = new Set(Q.rows.map((r) => r.name));
+  for (const m of Q.more) {
+    const k = (P.catalog || []).find((c) => c.kind === "printer" && ((c.printer && c.printer.kiln === m.name) || (c.printer_old && c.printer_old.kiln === m.name)));
+    if (!k) continue;
+    const as = [k.id, k.entry, k.printer && k.printer.kiln, k.printer_old && k.printer_old.kiln].find((n) => n && n !== m.name && have.has(n));
+    if (as) m.installedAs = as;
+  }
   const j = st.job;
   if (j && j.state === "running") Q.pending = true;
   if (j && j.name) Q.note = `Last plugin job: ${j.action || ""} ${j.name}: ${j.state}${j.message ? " (" + j.message + ")" : ""}`;
@@ -833,8 +844,20 @@ function renderPrinter() {
   const tb = $("ppBody"); tb.innerHTML = "";
   const row = (r, cells, acts) => { const tr = document.createElement("tr"); tr.innerHTML = cells; for (const [sel, fn] of acts) { const b = tr.querySelector(sel); if (b) b.onclick = fn; } tb.appendChild(tr); };
   const sect = (t) => { const tr = document.createElement("tr"); tr.innerHTML = `<td colspan="4" class="sect">${t}</td>`; tb.appendChild(tr); };
+  // Kiln: groups by where a plugin comes from, each under its own subheading.
+  const sub = (t, note) => { const tr = document.createElement("tr"); tr.innerHTML = `<td colspan="4" class="sub">${t}${note ? ` <span class="small">${note}</span>` : ""}</td>`; tb.appendChild(tr); };
+  const KILN_GROUPS = [
+    ["shipped", "Built into Kiln OS", "come with Kiln OS; turn them on or off"],
+    ["kiln", "Kiln's own plugins", "from Kiln's catalog, made and pinned by the Kiln OS project"],
+    ["community", "Community plugins", "made by other people, not the Kiln OS project; their authors maintain them"],
+    ["hand", "Installed by hand", "not from Kiln's catalog: they update through their own Software Updates entry"],
+  ];
+  const kilnGroup = (r) => r.source === "shipped" ? "shipped" : r.community ? "community" : (r.pinned || r.fromCatalog) ? "kiln" : "hand";
+  const grouped = (list, groups, of) => groups.flatMap(([g, t, note]) => { const m = list.filter((x) => of(x) === g); return m.length ? [{ head: [t, note] }, ...m] : []; });
   if (Q.fw && !Q.err) sect("Installed");
-  for (const r of Q.rows) {
+  const rowsShown = Q.fw === "kiln" ? grouped(Q.rows, KILN_GROUPS, kilnGroup) : Q.rows;
+  for (const r of rowsShown) {
+    if (r.head) { sub(...r.head); continue; }
     const prot = PROTECTED.has(r.name) || PROTECTED.has(r.entry || "");
     const dis = busy ? "disabled" : "";
     let act = "";
@@ -850,7 +873,7 @@ function renderPrinter() {
         if (r.source === "user") act += ` <button data-rm ${dis}>Remove</button>`;
       }
     }
-    const from = Q.fw === "zmod" ? (r.from ? `<span class="badge">${esc(r.from)}</span>` : "") : Q.fw === "kiln" ? `<span class="badge">${r.source === "shipped" ? "built in" : r.pinned || r.fromCatalog ? "Kiln catalog" : "installed by hand"}</span>${r.community ? '<span class="badge">community</span>' : ""}${r.root ? '<span class="badge" title="Has scripts that run as root">root</span>' : ""}` : r.updatesOff ? '<span class="badge">updates off</span>' : "";
+    const from = Q.fw === "zmod" ? (r.from ? `<span class="badge">${esc(r.from)}</span>` : "") : Q.fw === "kiln" ? `${r.author && r.community ? `<span class="badge" title="Author">${esc(r.author)}</span>` : ""}${r.community && !r.pinned && !r.fromCatalog ? '<span class="badge" title="Not from Kiln\'s catalog: it updates through its own Software Updates entry">installed by hand</span>' : ""}${r.root ? '<span class="badge" title="Has scripts that run as root">root</span>' : ""}` : r.updatesOff ? '<span class="badge">updates off</span>' : "";
     row(r, `<td><b>${esc(r.title)}</b>${r.title !== r.name ? ` <span class="small">${esc(r.name)}</span>` : ""}${from}${ghLinks(r)}${r.about ? `<div class="about">${esc(r.about)}</div>` : ""}${r.reason ? `<div class="about">${esc(r.reason)}</div>` : ""}</td><td class="ver">${stateText(r)}</td><td class="ver">${verText(r)}</td><td class="act">${act}</td>`, [
       ["[data-up]", () => updatePlugin(r)],
       ["[data-kup]", () => kilnRun(r, "UPDATE_PLUGIN", "", `Update ${r.title} to the version Kiln's catalog pins?`)],
@@ -862,13 +885,18 @@ function renderPrinter() {
     sect(Q.fw === "kiln" ? "Kiln's catalog" : Q.fw === "deltakit" ? "More from DeltaKit Updater" : "Get more (catalog)");
     if (!Q.more.length) sect('<span class="small">Nothing more to install here.</span>');
   }
-  for (const k of Q.more) {
+  const moreShown = Q.fw === "kiln" ? grouped(Q.more, [
+    ["kiln", "Kiln's own plugins", "made and pinned by the Kiln OS project"],
+    ["community", "Community plugins", "made by other people; Kiln pins the version, their authors maintain them"],
+  ], (k) => k.community ? "community" : "kiln") : Q.more;
+  for (const k of moreShown) {
+    if (k.head) { sub(...k.head); continue; }
     const dis = busy ? "disabled" : "";
     const name = Q.fw === "zmod" ? k.printer.zmod : k.name;
-    const ok = Q.fw !== "kiln" || k.compatible;
+    const ok = (Q.fw !== "kiln" || k.compatible) && !k.installedAs;
     const act = Q.busy === name ? '<span class="small">working…</span>' : ok ? `<button data-in class="primary" ${dis}>Install</button>` : "";
-    const who = (k.community ? `<span class="badge">community${k.author ? ": " + esc(k.author) : ""}</span>` : "") + ghLinks(k);
-    row(k, `<td><b>${esc(k.title || name)}</b> <span class="small">${esc(name)}</span> ${who}<div class="about">${esc(k.about || "")}</div>${k.reason ? `<div class="about">${esc(k.reason)}</div>` : ""}</td><td class="ver"><span class="small">not installed</span></td><td></td><td class="act">${act}</td>`, [
+    const who = (k.community && k.author ? `<span class="badge" title="Author">${esc(k.author)}</span>` : "") + ghLinks(k);
+    row(k, `<td><b>${esc(k.title || name)}</b> <span class="small">${esc(name)}</span> ${who}<div class="about">${esc(k.about || "")}</div>${k.reason ? `<div class="about">${esc(k.reason)}</div>` : ""}</td><td class="ver"><span class="small">${k.installedAs ? `already installed as <b>${esc(k.installedAs)}</b>` : "not installed"}</span></td><td></td><td class="act">${act}</td>`, [
       ["[data-in]", () => Q.fw === "zmod" ? zmodInstall(k) : Q.fw === "deltakit" ? deltakitSet(k, true) : kilnRun(k, "INSTALL_PLUGIN", " ENABLE=1", `Install ${k.title} from Kiln's catalog and turn it on?\n\nKiln downloads it in the background and restarts Klipper.` + (k.community ? `\n\nA community plugin${k.author ? " by " + k.author : ""}.` : ""))],
     ]);
   }
