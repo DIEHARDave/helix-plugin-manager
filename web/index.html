@@ -59,7 +59,7 @@ table.plist input { width: 100%; }
 <header>
   <h1>Helix Plugins Manager <span class="small">(web)</span></h1>
   <select id="printerSel" title="Printer"></select>
-  <button id="btnPlRead" class="primary">Read again</button>
+  <button id="btnPlRead" class="primary" title="Read the printer's plugins again">Refresh</button>
   <span class="spacer"></span>
   <button id="btnPrinters">Printers…</button>
 </header>
@@ -391,7 +391,9 @@ const ZMOD_PLUGINS_CFG = "mod_data/plugins.cfg", ZMOD_USER_CONF = "mod_data/user
 // Never switched from here: the screen itself and the plugin managers.
 const PROTECTED = new Set(["helixscreen", "helix-screen", "helix", "flsun_updater", "flsun-updater", "deltakit_updater", "deltakit-updater"]);
 const FW_LABEL = { zmod: "Zmod", deltakit: "DeltaKit Updater", kiln: "Kiln OS" };
-const Q = { fw: null, base: "", rows: [], more: [], vinfo: {}, err: "", busy: "", note: "", kilnObj: "kiln_plugins", poll: null };
+// The list is read when the page opens, after each change made here, and on
+// Refresh: never in the background.
+const Q = { fw: null, base: "", rows: [], more: [], vinfo: {}, err: "", busy: "", note: "", kilnObj: "kiln_plugins", pending: false, shown: "" };
 
 async function cfgText(base, path) {
   const r = await fetch(base + "/server/files/config/" + encPath(path), { cache: "no-store", signal: AbortSignal.timeout(10000) });
@@ -492,17 +494,18 @@ async function detectFirmware(base) {
   return null;
 }
 
-async function readPrinterPlugins() {
+async function readPrinterPlugins(quiet = false) {
   const pr = printers[printerIdx];
-  Q.base = pr ? pr.url.replace(/\/$/, "") : ""; Q.rows = []; Q.more = []; Q.err = ""; Q.note = "";
-  clearTimeout(Q.poll);
-  renderPrinter();
+  if (!quiet) Q.shown = "";
+  // A quiet re-read keeps the table on screen until the new data is in.
+  Q.base = pr ? pr.url.replace(/\/$/, "") : ""; Q.err = ""; Q.note = "";
+  if (!quiet) { Q.rows = []; Q.more = []; Q.fw = null; renderPrinter(); }
   if (!pr) { Q.err = "Add a printer first (Printers…)."; renderPrinter(); return; }
   const base = Q.base;
   if (!P.catalog || P.catErr) await loadCatalog();
   try { await mrJson(base, "/server/info"); }
   catch (e) { Q.err = `Could not reach Moonraker at ${base} (${e.message}). If the printer is on, add ${location.origin} to [authorization] cors_domains in its moonraker.conf and restart Moonraker.`; renderPrinter(); return; }
-  Q.fw = await detectFirmware(base);
+  if (!quiet || !Q.fw) Q.fw = await detectFirmware(base);
   Q.vinfo = ((await soft(mrJson(base, "/machine/update/status", 15000))) || {}).version_info || {};
   if (base !== Q.base) return;
   try {
@@ -631,8 +634,8 @@ async function loadDeltaKit(base) {
     want: p.enabled === true, installed: p.installed === true, updatesOff: p.updates === false, upd: updOf(entryOf([p.name], "")) }));
   Q.rows = all.filter((p) => p.installed || p.want);
   Q.more = all.filter((p) => !p.installed && !p.want);
-  // Installing or removing runs in the background: follow it while the tab is open.
-  if (all.some((p) => p.want !== p.installed)) Q.poll = setTimeout(() => { if (tab === "printer") readPrinterPlugins(); }, 4000);
+  // Installing or removing runs in the background: follow it for a while.
+  Q.pending = all.some((p) => p.want !== p.installed);
 }
 async function deltakitSet(p, on) {
   const base = Q.base, say = (t, k) => msg(`${p.title}: ${t}`, k);
@@ -650,6 +653,7 @@ async function loadKiln(base) {
   const st = (await mrJson(base, `/printer/objects/query?${Q.kilnObj}`, 10000)).status[Q.kilnObj];
   const enabled = new Set(st.enabled || []);
   Q.kiln = st;
+  Q.pending = false;
   Q.rows = Object.entries(st.available || {}).map(([name, a]) => {
     const repo = repoOf(a.url);
     return { name, title: name, about: a.description || "", version: a.version || "", source: a.source, on: enabled.has(name), root: !!a.root,
@@ -659,7 +663,7 @@ async function loadKiln(base) {
   Q.more = Object.entries(st.catalog || {}).filter(([, c]) => !c.installed).map(([name, c]) => ({ name, title: c.title || name, about: c.description || "",
     community: !!c.community, author: c.author || "", compatible: c.compatible !== false, reason: c.reason || "", root: !!c.root }));
   const j = st.job;
-  if (j && j.state && !/done|failed|error|ok/i.test(j.state)) Q.poll = setTimeout(() => { if (tab === "printer") readPrinterPlugins(); }, 3000);
+  if (j && j.state === "running") Q.pending = true;
   if (j && j.name) Q.note = `Last plugin job: ${j.action || ""} ${j.name}: ${j.state}${j.message ? " (" + j.message + ")" : ""}`;
 }
 async function kilnRun(r, verb, extra, text) {
@@ -717,7 +721,7 @@ async function work(name, fn) {
   if (Q.busy) return;
   Q.busy = name; renderPrinter();
   try { await fn(); } catch (e) { msg(`${name}: failed: ${e.message}`, "bad"); }
-  finally { Q.busy = ""; await readPrinterPlugins(); }
+  finally { Q.busy = ""; await readPrinterPlugins(true); }
 }
 
 function stateText(r) {
@@ -731,11 +735,16 @@ function verText(r) {
 }
 function renderPrinter() {
   const busy = !!Q.busy;
+  // Redraw only when something shown changed (quiet re-reads must not flash).
+  const key = JSON.stringify([Q.fw, Q.err, Q.note, Q.busy, Q.pending, Q.rows, Q.more]);
+  if (key === Q.shown) return;
+  Q.shown = key;
   $("ppTitle").textContent = Q.fw ? FW_LABEL[Q.fw] : "";
   let head = Q.err ? `<span style="color:var(--bad)">${esc(Q.err)}</span>` : !Q.fw ? "Reading…" : "";
   if (Q.fw === "zmod") head = `Zmod's plugins: switching one runs ENABLE_PLUGIN or DISABLE_PLUGIN, and Zmod restarts Klipper. <label><input type="checkbox" id="zmodOwn" ${load("hpm.zmodOwn", false) ? "checked" : ""}> Show Zmod's own plugins that are off${Q.hiddenOwn ? ` (${Q.hiddenOwn})` : ""}</label>`;
   if (Q.fw === "deltakit") head = "DeltaKit Updater's plugins. It installs and removes them in the background, after any print; this list follows it.";
   if (Q.fw === "kiln") head = "Kiln OS's plugins. Kiln switches, installs, updates and removes them itself, and restarts Klipper when needed. Installs come from Kiln's own plugin catalog." + (Q.note ? `<br>${esc(Q.note)}` : "");
+  if (Q.pending) head += '<br><b>Still working in the background:</b> press Refresh to see how far it got.';
   $("ppStatus").innerHTML = head;
   const own = $("zmodOwn"); if (own) own.onchange = () => { store("hpm.zmodOwn", own.checked); readPrinterPlugins(); };
   const tb = $("ppBody"); tb.innerHTML = "";
