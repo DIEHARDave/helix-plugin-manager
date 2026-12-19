@@ -186,7 +186,50 @@ $("btnFold").onclick = () => setFooterSmall(!$("siteFooter").classList.contains(
 setFooterSmall(load("hpm.footerSmall", false));
 $("btnClearMsgs").onclick = () => { $("msgs").innerHTML = ""; $("footer").hidden = true; };
 
-let printers = load("hpm.printers", []);
+// --- Workshop printers -----------------------------------------------
+// One printer list for the online tools on this site (HelixScreen Layout
+// Editor, Printer Plugins Manager, PrintWarden Lite), kept in this browser:
+// localStorage "workshop.printers" = [{name, url}], url = the printer's
+// Moonraker. A printer added, renamed or removed in one tool is the same in
+// the others; each tool keeps its own extra settings per printer, matched by
+// url. The first time, the tools' own older lists are merged into it.
+const WS_KEY = "workshop.printers";
+function wsNorm(u) {
+  try { const x = new URL(u); return `${x.protocol}//${x.hostname}:${x.port || (x.protocol === "https:" ? "443" : "80")}`; }
+  catch (e) { return String(u || "").trim().replace(/\/+$/, ""); }
+}
+function wsRead() {
+  try { const v = JSON.parse(localStorage.getItem(WS_KEY)); return Array.isArray(v) ? v.filter((p) => p && typeof p.url === "string" && p.url) : null; }
+  catch (e) { return null; }
+}
+// Writes the list; an entry without a name keeps the name already saved for its url.
+function wsWrite(list) {
+  const old = new Map((wsRead() || []).map((p) => [p.url, p.name]));
+  const seen = new Set(), out = [];
+  for (const p of list || []) {
+    const url = wsNorm(p.url);
+    if (!/^https?:\/\/[^/:]+:\d+$/.test(url) || seen.has(url)) continue;  // half-typed addresses stay out
+    seen.add(url);
+    out.push({ name: (p.name || "").trim() || old.get(url) || "", url });
+  }
+  const text = JSON.stringify(out);
+  try { if (localStorage.getItem(WS_KEY) !== text) localStorage.setItem(WS_KEY, text); } catch (e) {}
+  return out;
+}
+// The shared list; the first time, made from the tools' own older lists.
+function wsShared() {
+  const cur = wsRead();
+  if (cur) return cur;
+  const get = (k) => { try { const v = JSON.parse(localStorage.getItem(k)); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+  const all = [...get("hle.printers"), ...get("hpm.printers"),
+    ...get("printermonitor.printers").filter((p) => p && p.host).map((p) => ({ name: p.name, url: `http://${p.host}:7125` }))]
+    .filter((p) => p && typeof p.url === "string" && /^https?:\/\/[^/]+/.test(p.url));
+  return all.length ? wsWrite(all) : [];
+}
+// Another tab changed the list.
+function wsOnChange(cb) { window.addEventListener("storage", (e) => { if (e.key === WS_KEY) cb(wsRead() || []); }); }
+
+let printers = wsShared().map((p) => ({ ...p }));
 let printerIdx = Math.max(0, Math.min(load("hpm.printerIdx", 0), printers.length - 1));
 
 async function mr(pr, path) {
@@ -1044,7 +1087,7 @@ async function friendlyName(base) {
   const fl = await soft(mrJson(base, "/server/database/item?namespace=fluidd&key=uiSettings.general.instanceName"));
   if (fl && typeof fl.value === "string" && fl.value.trim()) return fl.value.trim();
   const info = await soft(mrJson(base, "/printer/info"));
-  return (info && info.hostname) || new URL(base).hostname;
+  return (info && info.hostname) || "";  // not reachable: no name, rather than a made-up one
 }
 // Shows the selected printer's firmware, and replaces a saved name that is only
 // its hostname (as older scans named printers) with its Mainsail/Fluidd name.
@@ -1062,7 +1105,8 @@ async function renameIfHostname(pr) {
   const base = pr.url.replace(/\/$/, "");
   const info = await soft(mrJson(base, "/printer/info"));
   const host = info && info.hostname;
-  if (pr.name && !(host && pr.name === host)) return;
+  let ip = ""; try { ip = new URL(base).hostname; } catch (e) {}
+  if (pr.name && !(host && pr.name === host) && pr.name !== ip) return;
   const name = await friendlyName(base);
   if (name && name !== pr.name) { pr.name = name; savePrinters(); }
 }
@@ -1085,7 +1129,16 @@ function fillPrinterSel() {
   });
   s.value = printerIdx;
 }
-function savePrinters() { store("hpm.printers", printers); fillPrinterSel(); }
+function savePrinters() { wsWrite(printers); fillPrinterSel(); }
+// Another tool or tab changed the shared list: take it, keeping the selected printer.
+wsOnChange((list) => {
+  const cur = printers[printerIdx] && wsNorm(printers[printerIdx].url);
+  printers = list.map((p) => ({ ...p }));
+  printerIdx = Math.max(0, printers.findIndex((p) => p.url === cur));
+  fillPrinterSel();
+  printers.forEach((pr) => { if (!pr.name) renameIfHostname(pr); });  // added elsewhere without a name
+  if ($("dlgPrinters").open) renderPrinterTable();
+});
 function renderPrinterTable() {
   const tb = $("plistBody"); tb.innerHTML = "";
   printers.forEach((p, i) => {
@@ -1097,8 +1150,8 @@ function renderPrinterTable() {
   });
 }
 function addPrinter(name, url) {
-  url = url.replace(/\/$/, "");
-  const i = printers.findIndex((x) => x.url.replace(/\/$/, "") === url);
+  url = wsNorm(url);
+  const i = printers.findIndex((x) => wsNorm(x.url) === url);
   if (i >= 0) printers[i].name = printers[i].name || name; else printers.push({ name, url });
   savePrinters(); renderPrinterTable();
 }
@@ -1139,7 +1192,7 @@ async function runScan() {
       if (!hit.ok) {
         row.innerHTML = `<span><b>${esc(hit.url)}</b><br><span class="small">Moonraker found, but it blocks this page. Add <code>${esc(location.origin)}</code> to [authorization] cors_domains in its moonraker.conf, restart Moonraker, then scan again.</span></span>`;
       } else {
-        const name = await friendlyName(hit.url);
+        const name = (await friendlyName(hit.url)) || ip;
         const fw = await soft(detectFirmware(hit.url));
         row.innerHTML = `<span><b>${esc(name)}</b> <span class="small">${esc(hit.url)}</span>${fw ? ` <span class="badge">${esc(FW_LABEL[fw])}</span>` : ""}</span>`;
         const b = document.createElement("button"); b.textContent = "Add";
