@@ -355,7 +355,8 @@ function renderPlugins() {
     }
     if (P.busy === k.id) act = '<span class="small">working…</span>';
     tr.innerHTML = `<td><b>${esc(k.title || k.id)}</b> <span class="small">${esc(k.id)}</span>${k.kind === "printer" ? '<span class="badge">printer plugin</span>' : ""}` +
-      (k.repo ? ` <a class="small" href="https://github.com/${esc(k.repo)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(k.repo)}</a>` : "") +
+      (k.repo ? ` <a class="small" href="https://github.com/${esc(k.repo)}" target="_blank" rel="noopener" style="color:var(--accent)">GitHub</a>` : "") +
+      (k.repo && newer ? ` · <a class="small" href="https://github.com/${esc(k.repo)}/releases/tag/${encodeURIComponent(tag)}" target="_blank" rel="noopener" style="color:var(--accent)" title="Release notes for ${esc(tag)}">What's new in ${esc(tag)}</a>` : "") +
       (k.about ? `<div class="about">${esc(k.about)}</div>` : "") + (note ? `<div class="about">${note}</div>` : "") + "</td>" +
       `<td class="ver">${P.installed ? have : "…"}</td><td class="ver">${latest}</td><td class="act">${act}</td>`;
     const bi = tr.querySelector("[data-inst]"); if (bi) bi.onclick = () => installPlugin(k, tag);
@@ -520,8 +521,10 @@ function updOf(entry) {
   const v = entry && Q.vinfo[entry];
   if (!v) return null;
   const ver = v.version || v.full_version_string || "", rem = v.remote_version || "";
-  const behind = Array.isArray(v.commits_behind) ? v.commits_behind.length : 0;
-  return { entry, version: ver, remote: rem, invalid: v.is_valid === false, dirty: !!v.is_dirty,
+  const behind = v.commits_behind_count || (Array.isArray(v.commits_behind) ? v.commits_behind.length : 0);
+  const repo = v.owner && v.owner !== "?" && v.repo_name ? `${v.owner}/${v.repo_name}` : repoOf(v.remote_url);
+  return { entry, version: ver, remote: rem, invalid: v.is_valid === false, dirty: !!v.is_dirty, repo, behind,
+    cur: v.current_hash || "", rhash: v.remote_hash || "",
     can: v.is_valid !== false && !v.is_dirty && (behind > 0 || (rem && rem !== "?" && ver && rem !== ver && vcmp(rem, ver) > 0)) };
 }
 async function printState(base) {
@@ -721,12 +724,12 @@ async function loadKiln(base) {
   Q.pending = false;
   Q.rows = Object.entries(st.available || {}).map(([name, a]) => {
     const repo = repoOf(a.url);
-    return { name, title: name, about: a.description || "", version: a.version || "", source: a.source, on: enabled.has(name), root: !!a.root,
+    return { name, title: name, repo, about: a.description || "", version: a.version || "", source: a.source, on: enabled.has(name), root: !!a.root,
       pinned: !!a.pinned, fromCatalog: !!(st.catalog && st.catalog[name] && st.catalog[name].installed), kilnUpdate: !!a.update, community: !!a.community, author: a.author || "", reason: a.reason || a.blocked || "",
       upd: updOf(entryOf([name, name + "-kiln"], repo)) };
   }).sort((a, b) => (a.source === "shipped") - (b.source === "shipped") || a.name.localeCompare(b.name));
   Q.more = Object.entries(st.catalog || {}).filter(([, c]) => !c.installed).map(([name, c]) => ({ name, title: c.title || name, about: c.description || "",
-    community: !!c.community, author: c.author || "", compatible: c.compatible !== false, reason: c.reason || "", root: !!c.root }));
+    community: !!c.community, author: c.author || "", compatible: c.compatible !== false, reason: c.reason || "", root: !!c.root, repo: repoOf(c.url) }));
   const j = st.job;
   if (j && j.state === "running") Q.pending = true;
   if (j && j.name) Q.note = `Last plugin job: ${j.action || ""} ${j.name}: ${j.state}${j.message ? " (" + j.message + ")" : ""}`;
@@ -789,6 +792,18 @@ async function work(name, fn) {
   finally { Q.busy = ""; await readPrinterPlugins(true); }
 }
 
+// GitHub links for a row: the repository, and what changed between the
+// installed and the latest commit (as Mainsail's Software Updates lists it).
+function ghLinks(r) {
+  const u = r.upd, repo = r.repo || (u && u.repo) || "";
+  if (!REPO_RE.test(repo)) return "";
+  let h = ` <a class="small" href="https://github.com/${esc(repo)}" target="_blank" rel="noopener" title="${esc(repo)}">GitHub</a>`;
+  if (u && u.can) {
+    const url = u.cur && u.rhash && u.cur !== u.rhash ? `https://github.com/${esc(repo)}/compare/${esc(u.cur)}...${esc(u.rhash)}` : `https://github.com/${esc(repo)}/releases`;
+    h += ` · <a class="small" href="${url}" target="_blank" rel="noopener">What's new${u.behind ? ` (${u.behind} commit${u.behind > 1 ? "s" : ""})` : ""}</a>`;
+  }
+  return h;
+}
 function stateText(r) {
   if (Q.fw === "deltakit") return r.want && !r.installed ? "Installing…" : !r.want && r.installed ? "Removing…" : "Installed";
   return r.on ? '<span class="badge ok">on</span>' : '<span class="badge">off</span>';
@@ -833,7 +848,7 @@ function renderPrinter() {
       }
     }
     const from = Q.fw === "zmod" ? (r.from ? `<span class="badge">${esc(r.from)}</span>` : "") : Q.fw === "kiln" ? `<span class="badge">${r.source === "shipped" ? "built in" : r.pinned || r.fromCatalog ? "Kiln catalog" : "installed by hand"}</span>${r.community ? '<span class="badge">community</span>' : ""}${r.root ? '<span class="badge" title="Has scripts that run as root">root</span>' : ""}` : r.updatesOff ? '<span class="badge">updates off</span>' : "";
-    row(r, `<td><b>${esc(r.title)}</b>${r.title !== r.name ? ` <span class="small">${esc(r.name)}</span>` : ""}${from}${r.about ? `<div class="about">${esc(r.about)}</div>` : ""}${r.reason ? `<div class="about">${esc(r.reason)}</div>` : ""}</td><td class="ver">${stateText(r)}</td><td class="ver">${verText(r)}</td><td class="act">${act}</td>`, [
+    row(r, `<td><b>${esc(r.title)}</b>${r.title !== r.name ? ` <span class="small">${esc(r.name)}</span>` : ""}${from}${ghLinks(r)}${r.about ? `<div class="about">${esc(r.about)}</div>` : ""}${r.reason ? `<div class="about">${esc(r.reason)}</div>` : ""}</td><td class="ver">${stateText(r)}</td><td class="ver">${verText(r)}</td><td class="act">${act}</td>`, [
       ["[data-up]", () => updatePlugin(r)],
       ["[data-kup]", () => kilnRun(r, "UPDATE_PLUGIN", "", `Update ${r.title} to the version Kiln's catalog pins?`)],
       ["[data-tg]", () => Q.fw === "zmod" ? zmodToggle(r, !r.on) : kilnRun(r, r.on ? "DISABLE_PLUGIN" : "ENABLE_PLUGIN", !r.on && r.root ? " ROOT=1" : "", `Turn ${r.on ? "off" : "on"} ${r.title}?\n\nKiln restarts Klipper.` + (!r.on && r.root ? "\n\nIt has scripts that run as root on the printer (ROOT=1)." : ""))],
@@ -849,7 +864,7 @@ function renderPrinter() {
     const name = Q.fw === "zmod" ? k.printer.zmod : k.name;
     const ok = Q.fw !== "kiln" || k.compatible;
     const act = Q.busy === name ? '<span class="small">working…</span>' : ok ? `<button data-in class="primary" ${dis}>Install</button>` : "";
-    const who = Q.fw === "zmod" ? `<a class="small" href="https://github.com/${esc(k.repo)}" target="_blank" rel="noopener">${esc(k.repo)}</a>` : k.community ? `<span class="badge">community${k.author ? ": " + esc(k.author) : ""}</span>` : "";
+    const who = (k.community ? `<span class="badge">community${k.author ? ": " + esc(k.author) : ""}</span>` : "") + ghLinks(k);
     row(k, `<td><b>${esc(k.title || name)}</b> <span class="small">${esc(name)}</span> ${who}<div class="about">${esc(k.about || "")}</div>${k.reason ? `<div class="about">${esc(k.reason)}</div>` : ""}</td><td class="ver"><span class="small">not installed</span></td><td></td><td class="act">${act}</td>`, [
       ["[data-in]", () => Q.fw === "zmod" ? zmodInstall(k) : Q.fw === "deltakit" ? deltakitSet(k, true) : kilnRun(k, "INSTALL_PLUGIN", " ENABLE=1", `Install ${k.title} from Kiln's catalog and turn it on?\n\nKiln downloads it in the background and restarts Klipper.` + (k.community ? `\n\nA community plugin${k.author ? " by " + k.author : ""}.` : ""))],
     ]);
