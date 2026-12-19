@@ -28,7 +28,14 @@ HelixScreen itself (`helixscreen`) and DeltaKit Updater (`deltakit-updater`) are
 
 ## Install from your browser (no SSH)
 
-[Helix Plugins Manager (web)](https://projects.die-hard.net/tools/helix-plugins/) is a web page that installs and updates HelixScreen plugins, this one included, on a printer through its Moonraker: no SSH, no restart. Pick the printer, press **Install** next to Helix Plugins Manager, then turn it on on the screen (Settings > Plugins). From then on its Get Plugins tab installs the rest. The page is [`web/index.html`](web/index.html).
+[Helix Plugins Manager (web)](https://projects.die-hard.net/tools/helix-plugins/) is the same manager as a web page, working through the printer's Moonraker: no SSH. The page is [`web/index.html`](web/index.html). It has two tabs:
+
+- **Printer plugins** finds the printer's plugin manager and uses it: turn plugins on or off, update them (Moonraker's update manager), install more and remove them.
+  - **Zmod:** `ENABLE_PLUGIN` / `DISABLE_PLUGIN`. Install adds the plugin's `[update_manager]` section from [the catalog](catalog.json) to `mod_data/user.moonraker.conf` (the old file is kept as `.bak`), then `ENABLE_PLUGIN` downloads it. Remove takes the section out again; only plugins whose section is in `user.moonraker.conf` can be removed here. Zmod's own plugins that are off are hidden unless you tick the box. After an update the page offers Zmod's `REBOOT`.
+  - **DeltaKit Updater (FLSun T1 family):** its plugin list; Install and Remove set the plugin to yes or no, and DeltaKit Updater does the work in the background.
+  - **Kiln OS:** Kiln's own `ENABLE_PLUGIN`, `DISABLE_PLUGIN`, `UPDATE_PLUGIN`, `REMOVE_PLUGIN`, and `INSTALL_PLUGIN` from Kiln's signed catalog (our catalog isn't used on Kiln: Kiln installs only from its own).
+  - Changes are refused while a print is running or paused. **Check for updates** asks every update source again.
+- **HelixScreen plugins** installs and updates HelixScreen plugins, this one included. Pick the printer, press **Install** next to Helix Plugins Manager, then turn it on on the screen (Settings > Plugins). From then on its Get Plugins tab installs the rest from the screen too.
 
 - It installs a plugin's folder from its latest GitHub release into `config/helixscreen/plugins/<id>`, the way the HelixScreen tab does. Printer plugins and plugins that update another way (a git clone with an update entry, a U1 update script) are listed but left alone.
 - On projects.die-hard.net (HTTPS) it works in Chrome or Edge 142 or newer: allow **local network access** when asked, and add `https://projects.die-hard.net` to `[authorization] cors_domains` in the printer's `moonraker.conf`. With other browsers, save `web/index.html` and serve it from a plain `http://` web server on your network (that server's address goes in `cors_domains` instead).
@@ -152,6 +159,14 @@ Once installed, a plugin is listed, turned on and off and updated in its own tab
 | [LaneTag for Klipper](https://github.com/DIEHARDave/lanetag-klipper) (`lanetag-klipper`) | Printer | NFC/RFID spool tags on the printer, from a USB reader or a LaneTag Station Wi-Fi. Install offers LaneTag (HelixScreen) with it. |
 | [diehard-pushraker](https://github.com/DIEHARDave/diehard-pushraker) (`diehard-pushraker`) | Printer | Push notifications, e-mail and Discord cards from the printer. Its notification settings come with it as a HelixScreen part. Zmod, FLSun T1 and Kiln (on Kiln, from Kiln's own plugin list). |
 | [Printer Statistics](https://github.com/DIEHARDave/helix-printer-stats) (`helix-printer-stats`) | HelixScreen | Print hours, filament used, success rate, top colors and materials, records, milestones and cost, from the printer's print history. |
+| [FF_Themes](https://github.com/DIEHARDave/FF_Themes) (`ff_themes`) | Printer | Mainsail and Fluidd themes for Flashforge printers. Zmod. |
+| [ff-vds](https://github.com/DIEHARDave/ff-vds) (`ff-vds`) | Printer | Flashforge VDS filament dryer support. Zmod. Experimental. |
+| [zmod_dualweb](https://github.com/DIEHARDave/zmod_dualweb) (`zmod_dualweb`) | Printer | Fluidd and Mainsail at once on ports 80 and 81. Zmod. |
+| [zmod_services](https://github.com/DIEHARDave/zmod_services) (`zmod_services`) | Printer | Service Control in the Mainsail and Fluidd power menu. Zmod. |
+| [zmod_afcplus](https://github.com/DIEHARDave/zmod_afcplus) (`zmod_afcplus`) | Printer | Additions to Zmod's built-in AFC: lane data for OrcaSlicer, Creator 5 lane map, lane spools that survive reboots. Zmod. |
+| [zmod_afc_full](https://github.com/DIEHARDave/zmod_afc_full) (`zmod_afc_full`) | Printer | The full AFC-Klipper-Add-On with the AD5X IFS as an AFC unit. Zmod. |
+| [C5_USBNIC](https://github.com/DIEHARDave/C5_USBNIC) (`c5_usbnic`) | Printer | Wired Ethernet for the Creator 5 Pro (RTL8153 USB adapter). Zmod, Creator 5 Pro only. |
+| [zmod_update_all](https://github.com/DIEHARDave/zmod_update_all) (`zmod_update_all`) | Printer | Every waiting update with one macro and the fewest reboots. Zmod. Experimental (dev channel). |
 
 **Installed together, kept apart.** A printer entry can name HelixScreen plugins that go with it (`with`). Install then offers them too. They stay separate plugins: each is listed in its own tab, updated on its own, and removed on its own.
 

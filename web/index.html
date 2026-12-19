@@ -34,6 +34,13 @@ table.pl .about { color: var(--dim); font-size: 12px; margin-top: 2px; }
 .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--line); color: var(--dim); margin-left: 6px; }
 .badge.up { color: var(--warn); border-color: #7a6a3a; }
 .badge.ok { color: var(--ok); border-color: #2f6b33; }
+.tabs { display: flex; gap: 0; margin: 4px 0 10px; }
+.tabs button { border-radius: 0; }
+.tabs button:first-child { border-radius: 6px 0 0 6px; }
+.tabs button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.tabs button.active { background: #1f4f86; border-color: #2d6bb3; }
+td.sect { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; padding-top: 14px; }
+.pane[hidden] { display: none; }
 footer { display: flex; gap: 10px; align-items: flex-start; padding: 6px 16px; background: var(--panel); border-top: 1px solid var(--line); position: sticky; bottom: 0; }
 footer[hidden] { display: none; }
 #msgs { flex: 1; max-height: 120px; overflow-y: auto; }
@@ -52,16 +59,24 @@ table.plist input { width: 100%; }
 <header>
   <h1>Helix Plugins Manager <span class="small">(web)</span></h1>
   <select id="printerSel" title="Printer"></select>
-  <button id="btnPlRead" class="primary">Read plugins</button>
+  <button id="btnPlRead" class="primary">Read again</button>
   <span class="spacer"></span>
   <button id="btnPrinters">Printers…</button>
 </header>
 <main>
+  <div class="tabs"><button id="tabPrinter">Printer plugins <span id="ppTitle" class="small"></span></button><button id="tabScreen">HelixScreen plugins</button></div>
+  <div id="httpsNote" class="note" hidden></div>
+  <section id="panePrinter" class="pane">
+  <p class="small">The printer's own plugins, through its plugin manager: Zmod, DeltaKit Updater (FLSun T1 family) or Kiln OS. Turn them on or off, update them, and install more: on Zmod from <a href="https://github.com/DIEHARDave/helix-plugin-manager/blob/main/catalog.json" target="_blank" rel="noopener">this catalog</a>, on DeltaKit from DeltaKit Updater's list, on Kiln from Kiln's own catalog. Changes are refused while a print runs. <button id="ppCheck" style="margin-left:6px">Check for updates</button></p>
+  <div id="ppStatus" class="small"></div>
+  <table class="pl"><thead><tr><th>Plugin</th><th>State</th><th>Version</th><th></th></tr></thead><tbody id="ppBody"></tbody></table>
+  </section>
+  <section id="paneScreen" class="pane">
   <p class="small">Installs HelixScreen plugins on the printer picked above, straight from each plugin's latest GitHub release. The files go into <code>config/helixscreen/plugins/&lt;id&gt;</code> through Moonraker: no SSH, no restart. HelixScreen never turns a new plugin on by itself: on the printer's screen, open <b>Settings &gt; Plugins</b>, turn it on and allow what it asks for.<br>
   Start with <b>Helix Plugins Manager</b> itself: once it is on, its Get Plugins tab installs and updates the rest from the screen, printer plugins included. <a href="https://github.com/DIEHARDave/helix-plugin-manager" target="_blank" rel="noopener">About Helix Plugins Manager</a></p>
-  <div id="httpsNote" class="note" hidden></div>
   <div id="plStatus" class="small"></div>
   <table class="pl"><thead><tr><th>Plugin</th><th>On the printer</th><th>Latest</th><th></th></tr></thead><tbody id="plBody"></tbody></table>
+  </section>
 </main>
 <footer id="footer" hidden><div id="msgs"></div><button id="btnClearMsgs" title="Clear messages">✕</button></footer>
 
@@ -361,6 +376,429 @@ async function removePlugin(k) {
 }
 
 // ---------------------------------------------------------------------------
+// Printer plugins: the printer's own plugin system, the way the screen
+// plugin's Software and Get Plugins tabs use it (plugin-manager/main.lua).
+//   Zmod      [update_manager] sections + ENABLE_PLUGIN / DISABLE_PLUGIN;
+//             catalog plugins are added to mod_data/user.moonraker.conf
+//   DeltaKit  DeltaKit Updater's server.flsun_plugins list / set (its
+//             registry is the catalog); it installs in the background
+//   Kiln OS   Kiln's own INSTALL / ENABLE / DISABLE / UPDATE / REMOVE_PLUGIN
+//             (printer.kiln_plugins); installs come from Kiln's signed catalog
+// Updates go through Moonraker's update manager where the plugin has an entry.
+// ---------------------------------------------------------------------------
+const ZMOD_CONF_FILES = ["moonraker.conf", "mod_data/extra_plugins.moonraker.conf", "mod_data/plugins.moonraker.conf", "mod_data/user.moonraker.conf"];
+const ZMOD_PLUGINS_CFG = "mod_data/plugins.cfg", ZMOD_USER_CONF = "mod_data/user.moonraker.conf";
+// Never switched from here: the screen itself and the plugin managers.
+const PROTECTED = new Set(["helixscreen", "helix-screen", "helix", "flsun_updater", "flsun-updater", "deltakit_updater", "deltakit-updater"]);
+const FW_LABEL = { zmod: "Zmod", deltakit: "DeltaKit Updater", kiln: "Kiln OS" };
+const Q = { fw: null, base: "", rows: [], more: [], vinfo: {}, err: "", busy: "", note: "", kilnObj: "kiln_plugins", poll: null };
+
+async function cfgText(base, path) {
+  const r = await fetch(base + "/server/files/config/" + encPath(path), { cache: "no-store", signal: AbortSignal.timeout(10000) });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  return r.text();
+}
+// Runs G-code; a Klipper error comes back as Moonraker's error message.
+async function gcode(base, script, ms = 120000) {
+  const r = await fetch(base + "/printer/gcode/script?script=" + encodeURIComponent(script), { method: "POST", signal: AbortSignal.timeout(ms) });
+  if (!r.ok) {
+    let m = `${r.status}`;
+    try { const j = await r.json(); m = (j.error && j.error.message) || m; } catch (e) {}
+    throw new Error(m);
+  }
+}
+async function mrPostJson(base, path, body, ms = 30000) {
+  const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(ms) });
+  if (!r.ok) {
+    let m = `${r.status}`;
+    try { const j = await r.json(); m = (j.error && j.error.message) || m; } catch (e) {}
+    throw new Error(m);
+  }
+  return (await r.json()).result;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// [update_manager <name>] sections: a later file's section adds to or replaces
+// an earlier one's keys, as Moonraker merges a section that appears twice.
+function parseSections(text, into) {
+  let cur = null;
+  for (let line of text.split("\n")) {
+    line = line.replace(/\r$/, "");
+    const m = line.match(/^\[update_manager\s+([^\]]*?)\s*\]/);
+    if (m) { cur = into[m[1]] = into[m[1]] || {}; continue; }
+    if (/^\[/.test(line)) { cur = null; continue; }
+    const kv = cur && line.match(/^([\w]+)\s*[:=]\s*(.*?)\s*$/);
+    if (kv) cur[kv[1].toLowerCase()] = kv[2];
+  }
+  return into;
+}
+function parseEnabled(text) {
+  const on = {};
+  for (const line of (text || "").split("\n")) { const m = line.match(/^\s*\[include\s+plugins\/([^/\]]+)\//); if (m) on[m[1]] = true; }
+  return on;
+}
+const repoOf = (url) => { const m = String(url || "").match(/github\.com[/:]([^/]+\/[^/\s]+?)(?:\.git)?\/?$/); return m ? m[1] : ""; };
+const ownerOf = (url) => (repoOf(url).split("/")[0]) || "";
+// The update manager's entry for a plugin: by repository first (a plugin named
+// "mainsail" must not match Mainsail's own entry), then by name.
+function entryOf(names, repo) {
+  if (repo) for (const [n, v] of Object.entries(Q.vinfo)) if (v.owner && v.repo_name && `${v.owner}/${v.repo_name}`.toLowerCase() === repo.toLowerCase()) return n;
+  for (const n of names) {
+    const v = n && Q.vinfo[n];
+    if (v && !(repo && v.owner && v.repo_name && v.owner !== "?")) return n;
+  }
+  return null;
+}
+function updOf(entry) {
+  const v = entry && Q.vinfo[entry];
+  if (!v) return null;
+  const ver = v.version || v.full_version_string || "", rem = v.remote_version || "";
+  const behind = Array.isArray(v.commits_behind) ? v.commits_behind.length : 0;
+  return { entry, version: ver, remote: rem, invalid: v.is_valid === false, dirty: !!v.is_dirty,
+    can: v.is_valid !== false && !v.is_dirty && (behind > 0 || (rem && rem !== "?" && ver && rem !== ver && vcmp(rem, ver) > 0)) };
+}
+async function printState(base) {
+  const st = await soft(mrJson(base, "/printer/objects/query?print_stats=state&webhooks=state"));
+  return { print: st && st.status.print_stats && st.status.print_stats.state, klippy: st && st.status.webhooks && st.status.webhooks.state };
+}
+async function refuse(base, needKlipper = true) {
+  const s = await printState(base);
+  if (s.print === "printing" || s.print === "paused") return `Not while a print is ${s.print}: the change restarts Klipper or Moonraker.`;
+  if (needKlipper && s.klippy !== "ready") return "Klipper is not ready.";
+  return null;
+}
+// Waits for Moonraker (and its update entries) after a restart.
+async function waitMoonraker(base, say) {
+  await sleep(3000);
+  for (let i = 1; i <= 40; i++) {
+    const st = await soft(mrJson(base, "/machine/update/status", 8000));
+    if (st && st.version_info) return st.version_info;
+    say(`waiting for Moonraker (${i * 3} s)…`);
+    await sleep(3000);
+  }
+  return null;
+}
+function catalogFor(fw) {
+  const key = fw === "deltakit" ? "flsun" : fw;
+  return (P.catalog || []).filter((k) => k.kind === "printer" && k.printer && typeof k.printer[key] === "string");
+}
+
+async function detectFirmware(base) {
+  const ol = ((await soft(mrJson(base, "/printer/objects/list"))) || {}).objects || [];
+  if (ol.includes("kiln_plugins")) { Q.kilnObj = "kiln_plugins"; return "kiln"; }
+  if (ol.includes("ad5x_plugins")) { Q.kilnObj = "ad5x_plugins"; return "kiln"; }
+  if (await soft(mrJson(base, "/server/flsun_plugins/list", 10000))) return "deltakit";
+  try { if ((await cfgText(base, ZMOD_PLUGINS_CFG)) !== null) return "zmod"; } catch (e) {}
+  return null;
+}
+
+async function readPrinterPlugins() {
+  const pr = printers[printerIdx];
+  Q.base = pr ? pr.url.replace(/\/$/, "") : ""; Q.rows = []; Q.more = []; Q.err = ""; Q.note = "";
+  clearTimeout(Q.poll);
+  renderPrinter();
+  if (!pr) { Q.err = "Add a printer first (Printers…)."; renderPrinter(); return; }
+  const base = Q.base;
+  if (!P.catalog || P.catErr) await loadCatalog();
+  try { await mrJson(base, "/server/info"); }
+  catch (e) { Q.err = `Could not reach Moonraker at ${base} (${e.message}). If the printer is on, add ${location.origin} to [authorization] cors_domains in its moonraker.conf and restart Moonraker.`; renderPrinter(); return; }
+  Q.fw = await detectFirmware(base);
+  Q.vinfo = ((await soft(mrJson(base, "/machine/update/status", 15000))) || {}).version_info || {};
+  if (base !== Q.base) return;
+  try {
+    if (Q.fw === "zmod") await loadZmod(base);
+    else if (Q.fw === "deltakit") await loadDeltaKit(base);
+    else if (Q.fw === "kiln") await loadKiln(base);
+    else Q.err = "No plugin manager this page knows on this printer (Zmod, DeltaKit Updater or Kiln OS). On a Snapmaker U1, use Helix Plugins Manager on the screen or Firmware Config. HelixScreen plugins are in the other tab.";
+  } catch (e) { Q.err = "Reading the plugins failed: " + e.message; }
+  if (base === Q.base) renderPrinter();
+}
+
+// ---------- Zmod ----------
+async function loadZmod(base) {
+  const cfg = await cfgText(base, ZMOD_PLUGINS_CFG);
+  const sections = {}, user = {};
+  for (const p of ZMOD_CONF_FILES) {
+    const t = await soft(cfgText(base, p));
+    if (!t) continue;
+    parseSections(t, sections);
+    if (p === ZMOD_USER_CONF) parseSections(t, user);
+  }
+  const on = parseEnabled(cfg);
+  const rows = {};
+  for (const [entry, s] of Object.entries(sections)) {
+    const m = s.type === "git_repo" && s.path && s.path.match(/\/mod_data\/plugins\/([^/\s]+)\/?$/);
+    if (!m) continue;
+    // The plugin is its folder (plugins.cfg include, ENABLE_PLUGIN NAME=); the entry may have another name.
+    const name = m[1], owner = ownerOf(s.origin);
+    rows[name] = { name, title: entry, entry, repo: repoOf(s.origin), on: !!on[name], own: owner === "ghzserg",
+      from: owner === "ghzserg" ? "Zmod" : owner || "?", removable: !!user[entry], upd: updOf(entryOf([entry], repoOf(s.origin))) };
+  }
+  for (const name of Object.keys(on)) if (!rows[name]) rows[name] = { name, title: name, on: true, from: "no update entry" };
+  const showOwn = load("hpm.zmodOwn", false);
+  Q.rows = Object.values(rows).filter((r) => showOwn || !r.own || r.on).sort((a, b) => (a.own - b.own) || a.title.localeCompare(b.title));
+  Q.hiddenOwn = Object.values(rows).filter((r) => r.own && !r.on).length;
+  // Installed already: by folder, the old folder name, the entry name, the catalog id or the repository.
+  const have = new Set(Object.keys(rows)), entries = new Set(Object.values(rows).map((r) => r.entry)),
+    repos = new Set(Object.values(rows).map((r) => (r.repo || "").toLowerCase()).filter(Boolean));
+  Q.more = catalogFor("zmod").filter((k) => !have.has(k.printer.zmod) && !(k.printer_old && have.has(k.printer_old.zmod))
+    && !have.has(k.id) && !entries.has(k.entry) && !entries.has(k.printer.zmod) && !repos.has(k.repo.toLowerCase()));
+}
+async function zmodToggle(r, on) {
+  const base = Q.base, say = (t, k) => msg(`${r.title}: ${t}`, k);
+  const why = await refuse(base); if (why) return say(why, "warn");
+  if (!confirm(`Turn ${on ? "on" : "off"} ${r.title}?\n\nZmod runs ${on ? "ENABLE_PLUGIN" : "DISABLE_PLUGIN"} NAME=${r.name}${on ? " (it downloads the plugin first if needed)" : ""} and restarts Klipper.`)) return;
+  await work(r.name, async () => {
+    say(`${on ? "ENABLE_PLUGIN" : "DISABLE_PLUGIN"}…`);
+    await gcode(base, `${on ? "ENABLE_PLUGIN" : "DISABLE_PLUGIN"} NAME=${r.name}`).catch((e) => say("G-code answered: " + e.message, "warn"));
+    if (!(await zmodWaitState(base, r.name, on))) throw new Error(`still ${on ? "off" : "on"} after 2 minutes`);
+    say(`turned ${on ? "on" : "off"}. Klipper restarts.`, "ok");
+  });
+}
+async function zmodWaitState(base, name, on) {
+  for (let i = 0; i < 60; i++) {
+    const cfg = await soft(cfgText(base, ZMOD_PLUGINS_CFG));
+    if (cfg !== null && !!parseEnabled(cfg)[name] === on) return true;
+    await sleep(2000);
+  }
+  return false;
+}
+function zmodSection(name, repo, chan) {
+  return `[update_manager ${name}]\ntype: git_repo\nchannel: ${chan || "stable"}\npath: /root/printer_data/config/mod_data/plugins/${name}\norigin: https://github.com/${repo}.git\nis_system_service: False\nprimary_branch: main\n`;
+}
+async function zmodInstall(k) {
+  const base = Q.base, name = k.printer.zmod, title = k.title || k.id, say = (t, kk) => msg(`${title}: ${t}`, kk);
+  const why = await refuse(base); if (why) return say(why, "warn");
+  if (!confirm(`Install ${title} on ${printers[printerIdx].name}?\n\nAdds this to ${ZMOD_USER_CONF} (a copy of the old file is kept as .bak):\n\n${zmodSection(name, k.repo, k.channel)}\nThen ENABLE_PLUGIN NAME=${name} downloads it, runs its install script and restarts Klipper, and Moonraker restarts so it shows in Software Updates.\nIts install script runs as root on the printer.`)) return;
+  await work(name, async () => {
+    let text = (await cfgText(base, ZMOD_USER_CONF)) || "";
+    if (!text.includes(`[update_manager ${name}]`)) {
+      if (text) await mrUpload(base, ZMOD_USER_CONF + ".bak", new Blob([text], { type: "text/plain" }));
+      if (text && !text.endsWith("\n")) text += "\n";
+      if (text) text += "\n";
+      text += zmodSection(name, k.repo, k.channel);
+      await mrUpload(base, ZMOD_USER_CONF, new Blob([text], { type: "text/plain" }));
+      say("added the Software Updates entry");
+    }
+    // Zmod's ENABLE_PLUGIN clones it from that section, includes it and runs install.sh.
+    say("downloading and turning it on (ENABLE_PLUGIN)…");
+    await gcode(base, `ENABLE_PLUGIN NAME=${name}`).catch((e) => say("G-code answered: " + e.message, "warn"));
+    if (!(await zmodWaitState(base, name, true))) throw new Error("ENABLE_PLUGIN did not turn it on within 2 minutes");
+    await setPmRecord(base, k.id, { kind: "printer", backend: "Zmod" });
+    say("restarting Moonraker so it shows in Software Updates…");
+    await soft(mrPostJson(base, "/server/restart", {}));
+    await waitMoonraker(base, say);
+    say("installed and on; Klipper restarts.", "ok");
+    await offerWith(k);
+  });
+}
+async function zmodRemove(r) {
+  const base = Q.base, say = (t, k) => msg(`${r.title}: ${t}`, k);
+  const why = await refuse(base); if (why) return say(why, "warn");
+  if (!confirm(`Remove ${r.title}?\n\nDISABLE_PLUGIN NAME=${r.name} runs its uninstall script, its [update_manager ${r.entry}] section is taken out of ${ZMOD_USER_CONF} (old file kept as .bak), Moonraker restarts and the folder mod_data/plugins/${r.name} is deleted.`)) return;
+  await work(r.name, async () => {
+    if (r.on) {
+      say("turning it off…");
+      await gcode(base, `DISABLE_PLUGIN NAME=${r.name}`).catch((e) => say("G-code answered: " + e.message, "warn"));
+      if (!(await zmodWaitState(base, r.name, false))) throw new Error("still on after DISABLE_PLUGIN");
+    }
+    const text = (await cfgText(base, ZMOD_USER_CONF)) || "";
+    await mrUpload(base, ZMOD_USER_CONF + ".bak", new Blob([text], { type: "text/plain" }));
+    const out = []; let skip = false;
+    for (const line of text.split("\n")) {
+      const m = line.match(/^\s*\[([^\]]+)\]/);
+      if (m) skip = m[1].trim() === `update_manager ${r.entry}`;
+      if (!skip) out.push(line);
+    }
+    while (out.length && /^\s*$/.test(out[out.length - 1])) out.pop();
+    await mrUpload(base, ZMOD_USER_CONF, new Blob([out.join("\n") + "\n"], { type: "text/plain" }));
+    say("restarting Moonraker…");
+    await soft(mrPostJson(base, "/server/restart", {}));
+    await waitMoonraker(base, say);
+    const d = await fetch(base + "/server/files/directory?path=" + encodeURIComponent("config/mod_data/plugins/" + r.name) + "&force=true", { method: "DELETE", signal: AbortSignal.timeout(30000) });
+    if (!d.ok && d.status !== 404) throw new Error(`deleting mod_data/plugins/${r.name}: ${d.status}`);
+    const cat = (P.catalog || []).find((k) => k.printer && k.printer.zmod === r.name);
+    if (cat) await setPmRecord(base, cat.id, null);
+    say("removed.", "ok");
+  });
+}
+
+// ---------- DeltaKit Updater ----------
+async function loadDeltaKit(base) {
+  const res = await mrJson(base, "/server/flsun_plugins/list", 15000);
+  if (!res.ready) { Q.err = "DeltaKit Updater is still setting up; try again in a minute."; return; }
+  const all = (res.plugins || []).filter((p) => p && p.name).map((p) => ({ name: p.name, title: p.title || p.name, about: p.description || "",
+    want: p.enabled === true, installed: p.installed === true, updatesOff: p.updates === false, upd: updOf(entryOf([p.name], "")) }));
+  Q.rows = all.filter((p) => p.installed || p.want);
+  Q.more = all.filter((p) => !p.installed && !p.want);
+  // Installing or removing runs in the background: follow it while the tab is open.
+  if (all.some((p) => p.want !== p.installed)) Q.poll = setTimeout(() => { if (tab === "printer") readPrinterPlugins(); }, 4000);
+}
+async function deltakitSet(p, on) {
+  const base = Q.base, say = (t, k) => msg(`${p.title}: ${t}`, k);
+  if (!confirm(`${on ? "Install" : "Remove"} ${p.title}?\n\nDeltaKit Updater ${on ? "installs" : "removes"} it in the background, after any print. That may restart Klipper or Moonraker.`)) return;
+  await work(p.name, async () => {
+    await mrPostJson(base, "/server/flsun_plugins/set", { name: p.name, enabled: on });
+    const cat = (P.catalog || []).find((k) => k.printer && k.printer.flsun === p.name);
+    if (cat) await setPmRecord(base, cat.id, on ? { kind: "printer", backend: "DeltaKit Updater" } : null);
+    say(on ? "will be installed in the background." : "will be removed in the background.", "ok");
+  });
+}
+
+// ---------- Kiln OS ----------
+async function loadKiln(base) {
+  const st = (await mrJson(base, `/printer/objects/query?${Q.kilnObj}`, 10000)).status[Q.kilnObj];
+  const enabled = new Set(st.enabled || []);
+  Q.kiln = st;
+  Q.rows = Object.entries(st.available || {}).map(([name, a]) => {
+    const repo = repoOf(a.url);
+    return { name, title: name, about: a.description || "", version: a.version || "", source: a.source, on: enabled.has(name), root: !!a.root,
+      pinned: !!a.pinned, fromCatalog: !!(st.catalog && st.catalog[name] && st.catalog[name].installed), kilnUpdate: !!a.update, community: !!a.community, author: a.author || "", reason: a.reason || a.blocked || "",
+      upd: updOf(entryOf([name, name + "-kiln"], repo)) };
+  }).sort((a, b) => (a.source === "shipped") - (b.source === "shipped") || a.name.localeCompare(b.name));
+  Q.more = Object.entries(st.catalog || {}).filter(([, c]) => !c.installed).map(([name, c]) => ({ name, title: c.title || name, about: c.description || "",
+    community: !!c.community, author: c.author || "", compatible: c.compatible !== false, reason: c.reason || "", root: !!c.root }));
+  const j = st.job;
+  if (j && j.state && !/done|failed|error|ok/i.test(j.state)) Q.poll = setTimeout(() => { if (tab === "printer") readPrinterPlugins(); }, 3000);
+  if (j && j.name) Q.note = `Last plugin job: ${j.action || ""} ${j.name}: ${j.state}${j.message ? " (" + j.message + ")" : ""}`;
+}
+async function kilnRun(r, verb, extra, text) {
+  const base = Q.base, say = (t, k) => msg(`${r.title}: ${t}`, k);
+  const why = await refuse(base); if (why) return say(why, "warn");
+  if (!confirm(text)) return;
+  await work(r.name, async () => {
+    await gcode(base, `${verb} NAME=${r.name}${extra || ""}`);
+    say(`${verb} sent. Kiln does it in the background; the list follows it.`, "ok");
+  });
+}
+
+// ---------- updates (any firmware) ----------
+async function updatePlugin(r) {
+  const base = Q.base, u = r.upd, say = (t, k) => msg(`${r.title}: ${t}`, k);
+  const why = await refuse(base, false); if (why) return say(why, "warn");
+  const after = Q.fw === "zmod" ? "\n\nZmod loads the new code at the next printer reboot; this page offers it afterwards." : Q.fw === "kiln" ? "\n\nRun RESTART afterwards if the plugin's notes ask for it." : "\n\nDeltaKit Updater sets the plugin up again afterwards; that may restart Klipper or Moonraker.";
+  if (!confirm(`Update ${r.title} from ${u.version} to ${u.remote}?\n\nMoonraker's update manager updates it (entry ${u.entry}).` + after)) return;
+  await work(r.name, async () => {
+    say("updating…");
+    await mrPostJson(base, "/machine/update/upgrade", { name: u.entry }, 600000);
+    say(`updated to ${u.remote}.`, "ok");
+    if (Q.fw === "zmod") {
+      const s = await printState(base);
+      if (s.print !== "printing" && s.print !== "paused" && confirm(`Reboot ${printers[printerIdx].name} now to load the new version?\n\nZmod's REBOOT macro restarts the whole printer (about 1-2 minutes). Cancel to do it later.`))
+        await gcode(base, "REBOOT", 15000).catch(() => {});
+    }
+  });
+}
+async function checkUpdates() {
+  const base = Q.base;
+  await work("check", async () => {
+    msg("Asking every update source for new versions (can take a minute)…");
+    await mrPostJson(base, "/machine/update/refresh", {}, 300000).catch((e) => msg("Check: " + e.message, "warn"));
+  });
+}
+
+// ---------- shared ----------
+async function setPmRecord(base, id, rec) {
+  const cur = ((await soft(mrJson(base, `/server/database/item?namespace=${PM_NS}&key=installed`))) || {}).value || {};
+  if (rec) cur[id] = rec; else delete cur[id];
+  await soft(mrPostJson(base, "/server/database/item", { namespace: PM_NS, key: "installed", value: cur }));
+}
+// A catalog entry's HelixScreen plugins (`with`) are offered after it installs.
+async function offerWith(k) {
+  for (const id of k.with || []) {
+    const s = (P.catalog || []).find((c) => c.id === id && c.kind === "screen");
+    if (!s || (P.installed && P.installed[id])) continue;
+    if (confirm(`${k.title} goes with the HelixScreen plugin ${s.title}. Install that too?`)) {
+      P.base = ""; await readPlugins(); await installPlugin(s, null);
+    }
+  }
+}
+async function work(name, fn) {
+  if (Q.busy) return;
+  Q.busy = name; renderPrinter();
+  try { await fn(); } catch (e) { msg(`${name}: failed: ${e.message}`, "bad"); }
+  finally { Q.busy = ""; await readPrinterPlugins(); }
+}
+
+function stateText(r) {
+  if (Q.fw === "deltakit") return r.want && !r.installed ? "Installing…" : !r.want && r.installed ? "Removing…" : "Installed";
+  return r.on ? '<span class="badge ok">on</span>' : '<span class="badge">off</span>';
+}
+function verText(r) {
+  const u = r.upd;
+  if (u) return esc(u.version) + (u.can ? ` <span class="badge up">${esc(u.remote)}</span>` : u.dirty ? ' <span class="badge" title="The clone has local changes">changed</span>' : u.invalid ? ' <span class="badge" title="Moonraker says the entry is invalid">invalid</span>' : "");
+  return r.version ? esc(r.version) : '<span class="small">—</span>';
+}
+function renderPrinter() {
+  const busy = !!Q.busy;
+  $("ppTitle").textContent = Q.fw ? FW_LABEL[Q.fw] : "";
+  let head = Q.err ? `<span style="color:var(--bad)">${esc(Q.err)}</span>` : !Q.fw ? "Reading…" : "";
+  if (Q.fw === "zmod") head = `Zmod's plugins: switching one runs ENABLE_PLUGIN or DISABLE_PLUGIN, and Zmod restarts Klipper. <label><input type="checkbox" id="zmodOwn" ${load("hpm.zmodOwn", false) ? "checked" : ""}> Show Zmod's own plugins that are off${Q.hiddenOwn ? ` (${Q.hiddenOwn})` : ""}</label>`;
+  if (Q.fw === "deltakit") head = "DeltaKit Updater's plugins. It installs and removes them in the background, after any print; this list follows it.";
+  if (Q.fw === "kiln") head = "Kiln OS's plugins. Kiln switches, installs, updates and removes them itself, and restarts Klipper when needed. Installs come from Kiln's own plugin catalog." + (Q.note ? `<br>${esc(Q.note)}` : "");
+  $("ppStatus").innerHTML = head;
+  const own = $("zmodOwn"); if (own) own.onchange = () => { store("hpm.zmodOwn", own.checked); readPrinterPlugins(); };
+  const tb = $("ppBody"); tb.innerHTML = "";
+  const row = (r, cells, acts) => { const tr = document.createElement("tr"); tr.innerHTML = cells; for (const [sel, fn] of acts) { const b = tr.querySelector(sel); if (b) b.onclick = fn; } tb.appendChild(tr); };
+  const sect = (t) => { const tr = document.createElement("tr"); tr.innerHTML = `<td colspan="4" class="sect">${t}</td>`; tb.appendChild(tr); };
+  if (Q.fw && !Q.err) sect("Installed");
+  for (const r of Q.rows) {
+    const prot = PROTECTED.has(r.name) || PROTECTED.has(r.entry || "");
+    const dis = busy ? "disabled" : "";
+    let act = "";
+    if (Q.busy === r.name) act = '<span class="small">working…</span>';
+    else if (prot) act = '<span class="small">not from here</span>';
+    else {
+      if (r.upd && r.upd.can) act += `<button data-up class="primary" ${dis}>Update</button>`;
+      if (Q.fw === "zmod") { act += ` <button data-tg ${dis}>${r.on ? "Turn off" : "Turn on"}</button>`; if (r.removable) act += ` <button data-rm ${dis}>Remove</button>`; }
+      if (Q.fw === "deltakit" && r.want && r.installed) act += ` <button data-rm ${dis}>Remove</button>`;
+      if (Q.fw === "kiln") {
+        if (!r.upd && r.kilnUpdate) act += `<button data-kup class="primary" ${dis}>Update</button>`;
+        act += ` <button data-tg ${dis}>${r.on ? "Turn off" : "Turn on"}</button>`;
+        if (r.source === "user") act += ` <button data-rm ${dis}>Remove</button>`;
+      }
+    }
+    const from = Q.fw === "zmod" ? (r.from ? `<span class="badge">${esc(r.from)}</span>` : "") : Q.fw === "kiln" ? `<span class="badge">${r.source === "shipped" ? "built in" : r.pinned || r.fromCatalog ? "Kiln catalog" : "installed by hand"}</span>${r.community ? '<span class="badge">community</span>' : ""}${r.root ? '<span class="badge" title="Has scripts that run as root">root</span>' : ""}` : r.updatesOff ? '<span class="badge">updates off</span>' : "";
+    row(r, `<td><b>${esc(r.title)}</b>${r.title !== r.name ? ` <span class="small">${esc(r.name)}</span>` : ""}${from}${r.about ? `<div class="about">${esc(r.about)}</div>` : ""}${r.reason ? `<div class="about">${esc(r.reason)}</div>` : ""}</td><td class="ver">${stateText(r)}</td><td class="ver">${verText(r)}</td><td class="act">${act}</td>`, [
+      ["[data-up]", () => updatePlugin(r)],
+      ["[data-kup]", () => kilnRun(r, "UPDATE_PLUGIN", "", `Update ${r.title} to the version Kiln's catalog pins?`)],
+      ["[data-tg]", () => Q.fw === "zmod" ? zmodToggle(r, !r.on) : kilnRun(r, r.on ? "DISABLE_PLUGIN" : "ENABLE_PLUGIN", !r.on && r.root ? " ROOT=1" : "", `Turn ${r.on ? "off" : "on"} ${r.title}?\n\nKiln restarts Klipper.` + (!r.on && r.root ? "\n\nIt has scripts that run as root on the printer (ROOT=1)." : ""))],
+      ["[data-rm]", () => Q.fw === "zmod" ? zmodRemove(r) : Q.fw === "deltakit" ? deltakitSet(r, false) : kilnRun(r, "REMOVE_PLUGIN", "", `Remove ${r.title}?\n\nKiln turns it off and deletes its folder.`)],
+    ]);
+  }
+  if (Q.fw && !Q.err) {
+    sect(Q.fw === "kiln" ? "Kiln's catalog" : Q.fw === "deltakit" ? "More from DeltaKit Updater" : "Get more (catalog)");
+    if (!Q.more.length) sect('<span class="small">Nothing more to install here.</span>');
+  }
+  for (const k of Q.more) {
+    const dis = busy ? "disabled" : "";
+    const name = Q.fw === "zmod" ? k.printer.zmod : k.name;
+    const ok = Q.fw !== "kiln" || k.compatible;
+    const act = Q.busy === name ? '<span class="small">working…</span>' : ok ? `<button data-in class="primary" ${dis}>Install</button>` : "";
+    const who = Q.fw === "zmod" ? `<a class="small" href="https://github.com/${esc(k.repo)}" target="_blank" rel="noopener">${esc(k.repo)}</a>` : k.community ? `<span class="badge">community${k.author ? ": " + esc(k.author) : ""}</span>` : "";
+    row(k, `<td><b>${esc(k.title || name)}</b> <span class="small">${esc(name)}</span> ${who}<div class="about">${esc(k.about || "")}</div>${k.reason ? `<div class="about">${esc(k.reason)}</div>` : ""}</td><td class="ver"><span class="small">not installed</span></td><td></td><td class="act">${act}</td>`, [
+      ["[data-in]", () => Q.fw === "zmod" ? zmodInstall(k) : Q.fw === "deltakit" ? deltakitSet(k, true) : kilnRun(k, "INSTALL_PLUGIN", " ENABLE=1", `Install ${k.title} from Kiln's catalog and turn it on?\n\nKiln downloads it in the background and restarts Klipper.` + (k.community ? `\n\nA community plugin${k.author ? " by " + k.author : ""}.` : ""))],
+    ]);
+  }
+  $("ppCheck").disabled = busy || !Q.fw;
+}
+
+// ---------------------------------------------------------------------------
+// Tabs
+// ---------------------------------------------------------------------------
+let tab = load("hpm.tab", "printer") === "screen" ? "screen" : "printer";
+function setTab(t) {
+  tab = t; store("hpm.tab", t);
+  $("panePrinter").hidden = t !== "printer"; $("paneScreen").hidden = t !== "screen";
+  $("tabPrinter").classList.toggle("active", t === "printer"); $("tabScreen").classList.toggle("active", t === "screen");
+  readTab();
+}
+function readTab() { if (!printers.length) return; if (tab === "printer") readPrinterPlugins(); else readPlugins(); }
+$("tabPrinter").onclick = () => setTab("printer");
+$("tabScreen").onclick = () => setTab("screen");
+$("ppCheck").onclick = checkUpdates;
+
+// ---------------------------------------------------------------------------
 // Printers (per browser) and subnet scan
 // ---------------------------------------------------------------------------
 function fillPrinterSel() {
@@ -439,19 +877,20 @@ async function runScan() {
   $("btnScanGo").disabled = false;
 }
 
-$("printerSel").onchange = (e) => { printerIdx = +e.target.value; store("hpm.printerIdx", printerIdx); readPlugins(); };
-$("btnPlRead").onclick = () => { P.latest = {}; P.catalog = null; readPlugins(); };
+$("printerSel").onchange = (e) => { printerIdx = +e.target.value; store("hpm.printerIdx", printerIdx); P.base = ""; readTab(); };
+$("btnPlRead").onclick = () => { P.latest = {}; P.catalog = null; P.base = ""; readTab(); };
 $("btnPrinters").onclick = () => { renderPrinterTable(); $("scanNet").value = load("hpm.scanNet", "") || guessSubnet(); $("dlgPrinters").showModal(); };
 $("btnAddPrinter").onclick = () => { printers.push({ name: "", url: "http://" }); savePrinters(); renderPrinterTable(); };
 $("btnScanGo").onclick = runScan;
-$("btnClosePrinters").onclick = () => { $("dlgPrinters").close(); printerIdx = Math.min(printerIdx, Math.max(0, printers.length - 1)); fillPrinterSel(); readPlugins(); };
+$("btnClosePrinters").onclick = () => { $("dlgPrinters").close(); printerIdx = Math.min(printerIdx, Math.max(0, printers.length - 1)); fillPrinterSel(); P.base = ""; readTab(); };
 
 if (location.protocol === "https:") {
   $("httpsNote").hidden = false;
   $("httpsNote").innerHTML = `This page runs on <code>${esc(location.origin)}</code> over HTTPS, so it can reach printers only in <b>Chrome or Edge 142 or newer</b>: allow <b>local network access</b> when the browser asks. Each printer's <code>moonraker.conf</code> also needs <code>${esc(location.origin)}</code> under <code>[authorization] cors_domains</code>. Other browsers: <a href="index.html" download="helix-plugins-manager.html">download this page</a> and open it from a web server on your own network.`;
 }
 fillPrinterSel();
-if (printers.length) readPlugins(); else { loadCatalog().then(renderPlugins); $("plStatus").textContent = "Add your printer under Printers… to start."; }
+setTab(tab);
+if (!printers.length) { loadCatalog().then(renderPlugins); $("plStatus").textContent = "Add your printer under Printers… to start."; Q.err = "Add your printer under Printers… to start."; renderPrinter(); }
 </script>
 </body>
 </html>
