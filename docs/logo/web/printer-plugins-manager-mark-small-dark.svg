@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 42 320 320" width="320" height="320">
+<title>Printer Plugins Manager</title>
+<g id="printer-plugins-mark">
+<rect id="frame" x="56" y="64" width="288" height="282" rx="22" fill="#3a4e63" stroke="#7590ad" stroke-width="14"/>
+<rect id="volume" x="80" y="104" width="240" height="196" rx="10" fill="#12202e" stroke="#1b2632" stroke-width="8.4"/>
+<rect id="gantry" x="56" y="64" width="288" height="34" rx="14" fill="#243241" stroke="#7590ad" stroke-width="14"/>
+<rect id="bed" x="96" y="276" width="208" height="14" rx="4" fill="#5a7189" stroke="#1b2632" stroke-width="5.6"/>
+<path id="piece" d="M100 144H149.5A25.5 25.5 0 1 1 200.5 144H250V193.5A25.5 25.5 0 1 1 250 244.5V294H100Z" fill="#2b8fe0" stroke="#1b2632" stroke-width="11.2" stroke-linejoin="round"/>
+<g id="toggle"><rect x="123.25" y="198" width="103.5" height="51.75" rx="25.87" fill="#3ecf6e" stroke="#1b2632" stroke-width="9.8"/><circle cx="200.88" cy="223.88" r="13.13" fill="#ffffff" stroke="#1b2632" stroke-width="7.84"/></g>
+<rect id="carriage" x="149" y="58" width="52" height="46" rx="9" fill="#2b8fe0" stroke="#1b2632" stroke-width="11.2"/>
+<g id="hotend"><rect x="153" y="108" width="44" height="24.2" rx="4.4" fill="#eef2f6" stroke="#1b2632" stroke-width="8.4"/><path d="M161.8 132.2H188.2L179.4 149.8H170.6Z" fill="#f2b632" stroke="#1b2632" stroke-width="8.4" stroke-linejoin="round"/></g>
+</g>
+</svg>
