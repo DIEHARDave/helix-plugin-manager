@@ -106,7 +106,7 @@ table.plist input { width: 100%; }
   <button id="btnPrinters">Printers…</button>
 </header>
 <main>
-  <div class="tabs"><button id="tabScreen">HelixScreen plugins</button><button id="tabPrinter">Printer plugins <span id="ppTitle" class="small"></span></button><button id="tabCams">Cameras</button></div>
+  <div class="tabs"><button id="tabScreen">HelixScreen plugins</button><button id="tabPrinter">Printer plugins <span id="ppTitle" class="small"></span></button><button id="tabConf">Plugin configurations</button><button id="tabCams">Cameras</button></div>
   <div id="httpsNote" class="note" hidden></div>
   <section id="paneScreen" class="pane">
   <p class="small">Installs HelixScreen plugins on the printer picked above, straight from each plugin's latest GitHub release. The files go into <code>config/helixscreen/plugins/&lt;id&gt;</code> through Moonraker: no SSH, no restart. HelixScreen never turns a new plugin on by itself: on the printer's screen, open <b>Settings &gt; Plugins</b>, turn it on and allow what it asks for.<br>
@@ -118,8 +118,9 @@ table.plist input { width: 100%; }
   <p class="small">The printer's own plugins, through its plugin manager: Zmod, DeltaKit Updater, Kiln OS or a Snapmaker U1 with Extended Firmware. Turn them on or off, update them, and install more: on Zmod and the U1 from <a href="https://github.com/DIEHARDave/helix-plugin-manager/blob/main/catalog.json" target="_blank" rel="noopener">this catalog</a>, on DeltaKit from DeltaKit Updater's list, on Kiln from Kiln's own catalog. Changes are refused while a print runs. <button id="ppCheck" style="margin-left:6px">Check for updates</button></p>
   <div id="ppStatus" class="small"></div>
   <table class="pl"><thead><tr><th>Plugin</th><th>State</th><th>Version</th><th></th></tr></thead><tbody id="ppBody"></tbody></table>
-  <h3 style="margin:22px 0 4px">Plugin configurations</h3>
-  <p class="small" style="margin-top:0">Pages the printer's plugins and add-ons serve for their settings: the ones this page knows (Pushraker, LaneTag for Klipper, the U1's Extended Firmware) and every link in Mainsail's sidebar file (<code>config/.theme/navi.json</code>). They open in a new tab, straight from the printer.</p>
+  </section>
+  <section id="paneConf" class="pane" hidden>
+  <p class="small">Pages the printer's plugins and add-ons serve for their settings: the ones this page knows (Pushraker, LaneTag for Klipper, the U1's Extended Firmware) and every link in Mainsail's sidebar file (<code>config/.theme/navi.json</code>). They open in a new tab, straight from the printer.</p>
   <div id="pcStatus" class="small"></div>
   <table class="pl"><thead><tr><th>Page</th><th>Address</th><th></th></tr></thead><tbody id="pcBody"></tbody></table>
   </section>
@@ -690,7 +691,6 @@ async function readPrinterPlugins(quiet = false) {
   try { await mrJson(base, "/server/info"); }
   catch (e) { Q.err = `Could not reach Moonraker at ${base} (${e.message}). If the printer is on, add ${location.origin} to [authorization] cors_domains in its moonraker.conf and restart Moonraker.`; renderPrinter(); return; }
   if (!quiet || !Q.fw) Q.fw = await detectFirmware(base);
-  if (!quiet) readConfigPages(base, Q.fw);
   Q.vinfo = ((await soft(mrJson(base, "/machine/update/status", 15000))) || {}).version_info || {};
   if (base !== Q.base) return;
   try {
@@ -720,6 +720,13 @@ function parseNavi(text) {
   try { return JSON.parse(text); } catch (e) {}
   try { return JSON.parse(text.replace(/}\s*{/g, "},{").replace(/,\s*([\]}])/g, "$1")); } catch (e) { return null; }
 }
+async function readConfTab() {
+  const pr = printers[printerIdx];
+  if (!pr) { $("pcBody").innerHTML = ""; $("pcStatus").textContent = NO_PRINTER; return; }
+  const base = pr.url.replace(/\/$/, "");
+  $("pcBody").innerHTML = ""; $("pcStatus").textContent = "Looking for configuration pages…";
+  await readConfigPages(base, await detectFirmware(base));
+}
 async function readConfigPages(base, fw) {
   const body = $("pcBody"), st = $("pcStatus");
   body.innerHTML = ""; st.textContent = base ? "Looking for configuration pages…" : "";
@@ -746,7 +753,8 @@ async function readConfigPages(base, fw) {
     const r = await fetch(base + "/server/files/config/.theme/navi.json", { cache: "no-store", signal: AbortSignal.timeout(5000) });
     if (r.ok) navi = parseNavi(await r.text());
   } catch (e) {}
-  if (base !== Q.base) return;   // another printer was picked meanwhile
+  const cur = printers[printerIdx];
+  if (tab !== "conf" || !cur || cur.url.replace(/\/$/, "") !== base) return;   // another printer or tab was picked meanwhile
   const seen = new Set(known.map((p) => p.url));
   for (const n of Array.isArray(navi) ? navi : []) {
     if (!n || typeof n.href !== "string" || !n.href) continue;
@@ -1212,14 +1220,14 @@ function renderPrinter() {
 let tab = "screen";
 function setTab(t) {
   tab = t;
-  $("panePrinter").hidden = t !== "printer"; $("paneScreen").hidden = t !== "screen"; $("paneCams").hidden = t !== "cams";
-  $("tabPrinter").classList.toggle("active", t === "printer"); $("tabScreen").classList.toggle("active", t === "screen"); $("tabCams").classList.toggle("active", t === "cams");
+  $("panePrinter").hidden = t !== "printer"; $("paneScreen").hidden = t !== "screen"; $("paneCams").hidden = t !== "cams"; $("paneConf").hidden = t !== "conf";
+  $("tabPrinter").classList.toggle("active", t === "printer"); $("tabScreen").classList.toggle("active", t === "screen"); $("tabCams").classList.toggle("active", t === "cams"); $("tabConf").classList.toggle("active", t === "conf");
   readTab();
 }
 function readTab() {
   if (!printers.length) return;
   checkPrinter(printerIdx);
-  if (tab === "printer") readPrinterPlugins(); else if (tab === "cams") readCameras(); else readPlugins();
+  if (tab === "printer") readPrinterPlugins(); else if (tab === "cams") readCameras(); else if (tab === "conf") readConfTab(); else readPlugins();
 }
 // The name the owner gave the printer in Fluidd, else in Mainsail; else none
 // (the name is then typed in Printers…).
@@ -1254,6 +1262,7 @@ async function renameIfHostname(pr) {
 }
 $("tabPrinter").onclick = () => setTab("printer");
 $("tabScreen").onclick = () => setTab("screen");
+$("tabConf").onclick = () => setTab("conf");
 $("tabCams").onclick = () => setTab("cams");
 $("ppCheck").onclick = checkUpdates;
 
