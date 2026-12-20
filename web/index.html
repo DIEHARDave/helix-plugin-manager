@@ -86,6 +86,12 @@ table.plist { width: 100%; border-collapse: collapse; }
 table.plist td { padding: 3px; }
 table.plist input { width: 100%; }
 .pal { display: flex; justify-content: space-between; align-items: flex-start; padding: 4px 6px; border-radius: 6px; margin: 2px 0; background: var(--panel2); gap: 8px; }
+
+#httpsNote, .note#httpsNote { position: relative; padding-right: 34px; }
+#httpsNote .hn-close { position: absolute; top: 4px; right: 6px; background: none; border: 0; color: inherit; cursor: pointer; font-size: 14px; padding: 2px 6px; }
+
+#dlgHttps { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--warn); background: rgba(240,180,41,.08); border-radius: 6px; font-size: 13px; }
+#dlgHttps[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -154,6 +160,7 @@ table.plist input { width: 100%; }
 <dialog id="dlgPrinters">
   <h3 style="margin-top:0">Printers</h3>
   <p class="small">Stored in this browser only. The URL is the printer's Moonraker, for example <code>http://192.168.1.50:7125</code>.</p>
+  <div id="dlgHttps" hidden></div>
   <table class="plist"><tbody id="plistBody"></tbody></table>
   <div class="row"><label class="small">Subnet <input id="scanNet" size="12" placeholder="192.168.1"></label><span class="small">.1 – .254, port</span><input id="scanPort" type="number" value="7125" style="width:70px"><button id="btnScanGo">Find printers</button><button id="btnScanAll" class="primary" hidden title="Add every printer found here that this page can read and that isn't in the list yet">Add all</button><span id="scanStatus" class="small"></span></div>
   <div id="scanList" style="max-height:40vh;overflow-y:auto"></div>
@@ -1280,13 +1287,21 @@ $("btnScanGo").onclick = runScan;
 $("btnClosePrinters").onclick = () => { $("dlgPrinters").close(); printerIdx = Math.min(printerIdx, Math.max(0, printers.length - 1)); fillPrinterSel(); P.base = ""; readTab(); };
 
 if (location.protocol === "https:") {
-  $("httpsNote").hidden = false;
+  $("httpsNote").hidden = !!localStorage.getItem("workshop.httpsNoteClosed");  // closed once = closed in every tool; Printers… always shows it
   $("httpsNote").innerHTML = `This page runs on <code>${esc(location.origin)}</code> over HTTPS, so it can reach printers only in <b>Chrome or Edge 142 or newer</b>: allow <b>local network access</b> when the browser asks. Each printer's <code>moonraker.conf</code> also needs <code>${esc(location.origin)}</code> under <code>[authorization] cors_domains</code>. Other browsers: <a href="index.html" download="printer-plugins-manager.html">download this page</a> and open it from a web server on your own network.`;
+  $("httpsNote").insertAdjacentHTML("beforeend", ' <button type="button" class="hn-close" title="Hide this note (it stays in Printers…)">✕</button>');
+  $("httpsNote").querySelector(".hn-close").onclick = () => { try { localStorage.setItem("workshop.httpsNoteClosed", "1"); } catch (e) {} $("httpsNote").hidden = true; if (typeof scheduleFit === "function" && typeof fitting === "function" && fitting()) scheduleFit(); };
 }
 fillPrinterSel();
 printers.forEach((pr) => renameIfHostname(pr));
 setTab(tab);
 if (!printers.length) { loadCatalog().then(renderPlugins); $("plStatus").textContent = NO_PRINTER; Q.err = NO_PRINTER; renderPrinter(); }
+
+// The HTTPS requirements always show in Printers…, even after the banner was closed.
+if (location.protocol === "https:") {
+  $("dlgHttps").hidden = false;
+  $("dlgHttps").innerHTML = `<b>This page is HTTPS.</b> It reaches printers only in <b>Chrome or Edge 142 or newer</b> (allow <b>local network access</b> when the browser asks), and each printer's Moonraker must allow it: in Mainsail or Fluidd, Machine › <code>moonraker.conf</code> (on Zmod <code>mod_data/user.moonraker.conf</code>), add this under <code>[authorization]</code>, keep the lines already there, and restart Moonraker:<pre style="margin:6px 0 0;padding:6px 8px;background:#101216;border-radius:6px;font-size:12px">[authorization]\ncors_domains:\n    ${location.origin}</pre>`;
+}
 </script>
 </body>
 </html>
