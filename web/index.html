@@ -118,6 +118,10 @@ table.plist input { width: 100%; }
   <p class="small">The printer's own plugins, through its plugin manager: Zmod, DeltaKit Updater, Kiln OS or a Snapmaker U1 with Extended Firmware. Turn them on or off, update them, and install more: on Zmod and the U1 from <a href="https://github.com/DIEHARDave/helix-plugin-manager/blob/main/catalog.json" target="_blank" rel="noopener">this catalog</a>, on DeltaKit from DeltaKit Updater's list, on Kiln from Kiln's own catalog. Changes are refused while a print runs. <button id="ppCheck" style="margin-left:6px">Check for updates</button></p>
   <div id="ppStatus" class="small"></div>
   <table class="pl"><thead><tr><th>Plugin</th><th>State</th><th>Version</th><th></th></tr></thead><tbody id="ppBody"></tbody></table>
+  <h3 style="margin:22px 0 4px">Plugin configurations</h3>
+  <p class="small" style="margin-top:0">Pages the printer's plugins and add-ons serve for their settings: the ones this page knows (Pushraker, LaneTag for Klipper, the U1's Extended Firmware) and every link in Mainsail's sidebar file (<code>config/.theme/navi.json</code>). They open in a new tab, straight from the printer.</p>
+  <div id="pcStatus" class="small"></div>
+  <table class="pl"><thead><tr><th>Page</th><th>Address</th><th></th></tr></thead><tbody id="pcBody"></tbody></table>
   </section>
 </main>
 <footer class="site-footer" id="siteFooter">
@@ -681,6 +685,7 @@ async function readPrinterPlugins(quiet = false) {
   try { await mrJson(base, "/server/info"); }
   catch (e) { Q.err = `Could not reach Moonraker at ${base} (${e.message}). If the printer is on, add ${location.origin} to [authorization] cors_domains in its moonraker.conf and restart Moonraker.`; renderPrinter(); return; }
   if (!quiet || !Q.fw) Q.fw = await detectFirmware(base);
+  if (!quiet) readConfigPages(base, Q.fw);
   Q.vinfo = ((await soft(mrJson(base, "/machine/update/status", 15000))) || {}).version_info || {};
   if (base !== Q.base) return;
   try {
@@ -691,6 +696,65 @@ async function readPrinterPlugins(quiet = false) {
     else Q.err = "No plugin manager this page knows on this printer (Zmod, DeltaKit Updater, Kiln OS or a Snapmaker U1 with Extended Firmware). HelixScreen plugins are in the other tab.";
   } catch (e) { Q.err = "Reading the plugins failed: " + e.message; }
   if (base === Q.base) renderPrinter();
+}
+
+// ---------- Plugin configurations ----------
+// Settings pages served by the printer. Known ones are found by the Moonraker
+// component that serves them; the rest come from Mainsail's sidebar
+// file, which plugins (Pushraker, LaneTag, the U1 firmware) add links to.
+const CONFIG_PAGES = [
+  // Older Pushraker builds (the U1's) have no /server/pushraker/page: their page is
+  // nginx's /notifications/ on port 80, which the browser can't check (no CORS).
+  { comp: "pushraker", path: "/server/pushraker/page", title: "Push notifications", from: "Pushraker", check: true, orWeb: "/notifications/" },
+  { comp: "lanetag_web", path: "/server/lanetag/scale", title: "LaneTag scale", from: "LaneTag for Klipper" },
+  { fw: "u1", web: "/firmware-config", title: "Firmware Config", from: "Snapmaker U1 Extended Firmware" },
+];
+// Mainsail's navi.json, also when hand-edited without commas between entries
+// (the U1's own file is like that)
+function parseNavi(text) {
+  try { return JSON.parse(text); } catch (e) {}
+  try { return JSON.parse(text.replace(/}\s*{/g, "},{").replace(/,\s*([\]}])/g, "$1")); } catch (e) { return null; }
+}
+async function readConfigPages(base, fw) {
+  const body = $("pcBody"), st = $("pcStatus");
+  body.innerHTML = ""; st.textContent = base ? "Looking for configuration pages…" : "";
+  if (!base) return;
+  let host = ""; try { host = new URL(base).hostname; } catch (e) {}
+  const web = (h) => /^https?:\/\//i.test(h) ? h : h.startsWith("/server/") ? base + h : `http://${host}${h.startsWith("/") ? "" : "/"}${h}`;
+  const info = await soft(mrJson(base, "/server/info"));
+  const comps = new Set((info && info.components) || []);
+  const pages = [];
+  await Promise.all(CONFIG_PAGES.map(async (c, i) => {
+    if (c.comp && !comps.has(c.comp)) return;
+    if (c.fw && c.fw !== fw) return;
+    const url = web(c.path || c.web);
+    if (c.check) {
+      let ok = false;
+      try { ok = (await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(5000) })).ok; } catch (e) {}
+      if (!ok) { if (c.orWeb) pages[i] = { title: c.title, from: c.from, url: web(c.orWeb) }; return; }
+    }
+    pages[i] = { title: c.title, from: c.from, url };
+  }));
+  const known = pages.filter(Boolean);
+  let navi = null;
+  try {
+    const r = await fetch(base + "/server/files/config/.theme/navi.json", { cache: "no-store", signal: AbortSignal.timeout(5000) });
+    if (r.ok) navi = parseNavi(await r.text());
+  } catch (e) {}
+  if (base !== Q.base) return;   // another printer was picked meanwhile
+  const seen = new Set(known.map((p) => p.url));
+  for (const n of Array.isArray(navi) ? navi : []) {
+    if (!n || typeof n.href !== "string" || !n.href) continue;
+    if (/^\/server\/pushraker/.test(n.href) && known.some((p) => p.from === "Pushraker")) continue;   // the sidebar link to the same settings
+    const url = web(n.href), title = String(n.title || n.href).replace(/^[^\p{L}\p{N}]+/u, "").trim();
+    if (seen.has(url) || known.some((p) => p.title.toLowerCase() === title.toLowerCase())) continue;
+    seen.add(url);
+    known.push({ title, from: "Mainsail sidebar", url });
+  }
+  st.textContent = known.length ? "" : "No configuration pages found on this printer.";
+  body.innerHTML = known.map((p) => `<tr><td><b>${esc(p.title)}</b><div class="about">${esc(p.from)}</div></td>
+    <td class="small">${esc(p.url)}</td>
+    <td class="act"><a href="${esc(p.url)}" target="_blank" rel="noopener"><button>Open</button></a></td></tr>`).join("");
 }
 
 // ---------- Zmod ----------
