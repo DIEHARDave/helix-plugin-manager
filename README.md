@@ -20,7 +20,7 @@ It works with the printer's own plugin manager:
 | Printer | Plugin manager | Turning a plugin on or off |
 |---|---|---|
 | Zmod (AD5M, AD5X, Creator 5 Pro) | Zmod | Runs Zmod's `ENABLE_PLUGIN NAME=<name>` / `DISABLE_PLUGIN NAME=<name>`, as if typed in the console. Zmod restarts Klipper after each change. |
-| FLSun T1 | [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater) | Sets the plugin to yes or no in `deltakit_plugins.cfg` through DeltaKit Updater's `server.flsun_plugins.set`. DeltaKit Updater installs or removes it in the background, after any print. |
+| DeltaKit | [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater) | Sets the plugin to yes or no in `deltakit_plugins.cfg` through DeltaKit Updater's `server.flsun_plugins.set`. DeltaKit Updater installs or removes it in the background, after any print. |
 | Snapmaker U1 | [Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware)'s Firmware Config | Picks another option for a Firmware Config setting, through this plugin's `paxx_settings` Moonraker component. Firmware Config runs that option's script in the background, as its web page does. |
 | Kiln OS | Kiln | Not from here: Kiln's screen has Settings > Printer > Plugins. The page opens on the HelixScreen tab and has no Software tab. |
 
@@ -32,7 +32,7 @@ HelixScreen itself (`helixscreen`) and DeltaKit Updater (`deltakit-updater`) are
 
 - **Printer plugins** finds the printer's plugin manager and uses it: turn plugins on or off, update them (Moonraker's update manager), install more and remove them.
   - **Zmod:** `ENABLE_PLUGIN` / `DISABLE_PLUGIN`. Install adds the plugin's `[update_manager]` section from [the catalog](catalog.json) to `mod_data/user.moonraker.conf` (the old file is kept as `.bak`), then `ENABLE_PLUGIN` downloads it. Remove takes the section out again; only plugins whose section is in `user.moonraker.conf` can be removed here. Zmod's own plugins that are off are hidden unless you tick the box. After an update the page offers Zmod's `REBOOT`.
-  - **DeltaKit Updater (FLSun T1 family):** its plugin list; Install and Remove set the plugin to yes or no, and DeltaKit Updater does the work in the background.
+  - **DeltaKit Updater:** its plugin list; Install and Remove set the plugin to yes or no, and DeltaKit Updater does the work in the background.
   - **Kiln OS:** Kiln's own `ENABLE_PLUGIN`, `DISABLE_PLUGIN`, `UPDATE_PLUGIN`, `REMOVE_PLUGIN`, and `INSTALL_PLUGIN` from Kiln's signed catalog (our catalog isn't used on Kiln: Kiln installs only from its own).
   - Changes are refused while a print is running or paused. **Check for updates** asks every update source again.
 - **HelixScreen plugins** installs and updates HelixScreen plugins, this one included. Pick the printer, press **Install** next to Helix Plugins Manager, then turn it on on the screen (Settings > Plugins). From then on its Get Plugins tab installs the rest from the screen too.
