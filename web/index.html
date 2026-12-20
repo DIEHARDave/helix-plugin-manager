@@ -151,7 +151,7 @@ table.plist input { width: 100%; }
   <h3 style="margin-top:0">Printers</h3>
   <p class="small">Stored in this browser only. The URL is the printer's Moonraker, for example <code>http://192.168.1.50:7125</code>.</p>
   <table class="plist"><tbody id="plistBody"></tbody></table>
-  <div class="row"><label class="small">Subnet <input id="scanNet" size="12" placeholder="192.168.1"></label><span class="small">.1 – .254, port</span><input id="scanPort" type="number" value="7125" style="width:70px"><button id="btnScanGo">Find printers</button><span id="scanStatus" class="small"></span></div>
+  <div class="row"><label class="small">Subnet <input id="scanNet" size="12" placeholder="192.168.1"></label><span class="small">.1 – .254, port</span><input id="scanPort" type="number" value="7125" style="width:70px"><button id="btnScanGo">Find printers</button><button id="btnScanAll" class="primary" hidden title="Add every printer found here that this page can read and that isn't in the list yet">Add all</button><span id="scanStatus" class="small"></span></div>
   <div id="scanList" style="max-height:40vh;overflow-y:auto"></div>
   <div class="row" style="justify-content:space-between;margin-top:10px"><button id="btnAddPrinter">Add printer</button><button id="btnClosePrinters" class="primary">Done</button></div>
 </dialog>
@@ -1185,11 +1185,27 @@ function guessSubnet() {
   const m = location.hostname.match(ip4) || printers.map((p) => { try { return new URL(p.url).hostname.match(ip4); } catch (e) { return null; } }).find(Boolean);
   return m ? `${m[1]}.${m[2]}.${m[3]}` : "192.168.1";
 }
+// Add all: every printer this scan could read that isn't in the list yet.
+let scanAddable = [];
+function showScanAll() {
+  const left = scanAddable.filter((x) => !x.b.disabled);
+  $("btnScanAll").hidden = !left.length;
+  $("btnScanAll").textContent = `Add all (${left.length})`;
+}
+$("btnScanAll").onclick = () => {
+  for (const x of scanAddable) {
+    if (x.b.disabled) continue;
+    addPrinter(x.name, x.url);
+    x.b.disabled = true; x.b.textContent = "Added";
+  }
+  showScanAll();
+};
 async function runScan() {
   const net = $("scanNet").value.trim().replace(/\.$/, ""), port = parseInt($("scanPort").value, 10) || 7125;
   if (!/^\d+\.\d+\.\d+$/.test(net)) { $("scanStatus").textContent = "Subnet must look like 192.168.1"; return; }
   store("hpm.scanNet", net);
   $("btnScanGo").disabled = true; $("scanList").innerHTML = "";
+  scanAddable = []; showScanAll();
   const ips = Array.from({ length: 254 }, (_, i) => `${net}.${i + 1}`);
   let done = 0, next = 0, found = 0;
   async function worker() {
@@ -1225,8 +1241,10 @@ async function runScan() {
           if (rename) { known.name = name; savePrinters(); renderPrinterTable(); b.textContent = "Renamed"; }
           else { addPrinter(name, hit.url); b.textContent = "Added"; }
           b.disabled = true;
+          showScanAll();
         };
         row.appendChild(b);
+        if (!known) { scanAddable.push({ name, url: hit.url, b }); showScanAll(); }
       }
       $("scanList").appendChild(row);
     }
