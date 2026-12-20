@@ -1085,14 +1085,14 @@ function readTab() {
   checkPrinter(printerIdx);
   if (tab === "printer") readPrinterPlugins(); else readPlugins();
 }
-// The name the owner gave the printer in Mainsail or Fluidd, else its hostname.
+// The name the owner gave the printer in Fluidd, else in Mainsail; else none
+// (the name is then typed in Printers…).
 async function friendlyName(base) {
-  const ms = await soft(mrJson(base, "/server/database/item?namespace=mainsail&key=general.printername"));
-  if (ms && typeof ms.value === "string" && ms.value.trim()) return ms.value.trim();
   const fl = await soft(mrJson(base, "/server/database/item?namespace=fluidd&key=uiSettings.general.instanceName"));
   if (fl && typeof fl.value === "string" && fl.value.trim()) return fl.value.trim();
-  const info = await soft(mrJson(base, "/printer/info"));
-  return (info && info.hostname) || "";  // not reachable: no name, rather than a made-up one
+  const ms = await soft(mrJson(base, "/server/database/item?namespace=mainsail&key=general.printername"));
+  if (ms && typeof ms.value === "string" && ms.value.trim()) return ms.value.trim();
+  return "";
 }
 // Shows the selected printer's firmware, and replaces a saved name that is only
 // its hostname (as older scans named printers) with its Mainsail/Fluidd name.
@@ -1200,9 +1200,9 @@ async function runScan() {
       if (!hit.ok) {
         row.innerHTML = `<span><b>${esc(hit.url)}</b><br><span class="small">Moonraker found, but it blocks this page. Add <code>${esc(location.origin)}</code> to [authorization] cors_domains in its moonraker.conf, restart Moonraker, then scan again.</span></span>`;
       } else {
-        const name = (await friendlyName(hit.url)) || ip;
+        const name = await friendlyName(hit.url);  // "" = type it in the list
         const fw = await soft(detectFirmware(hit.url));
-        row.innerHTML = `<span><b>${esc(name)}</b> <span class="small">${esc(hit.url)}</span>${fw ? ` <span class="badge">${esc(FW_LABEL[fw])}</span>` : ""}</span>`;
+        row.innerHTML = `<span><b>${esc(name || "(no name in Fluidd or Mainsail)")}</b> <span class="small">${esc(hit.url)}</span>${fw ? ` <span class="badge">${esc(FW_LABEL[fw])}</span>` : ""}</span>`;
         const b = document.createElement("button"); b.textContent = "Add";
         b.onclick = () => { addPrinter(name, hit.url); b.disabled = true; b.textContent = "Added"; };
         row.appendChild(b);
