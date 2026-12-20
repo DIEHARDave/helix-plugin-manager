@@ -208,14 +208,24 @@ function wsRead() {
   catch (e) { return null; }
 }
 // Writes the list; an entry without a name keeps the name already saved for its url.
-function wsWrite(list) {
-  const old = new Map((wsRead() || []).map((p) => [p.url, p.name]));
+// By default it only adds printers and updates names: a tool's copy may be out of
+// date (another tool or tab added a printer meanwhile), and must never drop those.
+// replace = true makes the list exactly this one, for the user removing a printer.
+function wsWrite(list, replace = false) {
+  const cur = wsRead() || [];
+  const old = new Map(cur.map((p) => [p.url, p.name]));
   const seen = new Set(), out = [];
+  const given = new Map();
   for (const p of list || []) {
     const url = wsNorm(p.url);
-    if (!/^https?:\/\/[^/:]+:\d+$/.test(url) || seen.has(url)) continue;  // half-typed addresses stay out
+    if (!/^https?:\/\/[^/:]+:\d+$/.test(url) || given.has(url)) continue;  // half-typed addresses stay out
+    given.set(url, (p.name || "").trim());
+  }
+  if (!replace) for (const p of cur) { seen.add(p.url); out.push({ name: given.get(p.url) || p.name || "", url: p.url }); }
+  for (const [url, name] of given) {
+    if (seen.has(url)) continue;
     seen.add(url);
-    out.push({ name: (p.name || "").trim() || old.get(url) || "", url });
+    out.push({ name: name || old.get(url) || "", url });
   }
   const text = JSON.stringify(out);
   try { if (localStorage.getItem(WS_KEY) !== text) localStorage.setItem(WS_KEY, text); } catch (e) {}
@@ -1113,7 +1123,8 @@ async function renameIfHostname(pr) {
   let ip = ""; try { ip = new URL(base).hostname; } catch (e) {}
   if (pr.name && !(host && pr.name === host) && pr.name !== ip) return;
   const name = await friendlyName(base);
-  if (name && name !== pr.name) { pr.name = name; savePrinters(); }
+  // Only this printer's name: the rest of this page's copy may be out of date.
+  if (name && name !== pr.name) { pr.name = name; wsWrite([pr]); fillPrinterSel(); }
 }
 $("tabPrinter").onclick = () => setTab("printer");
 $("tabScreen").onclick = () => setTab("screen");
@@ -1134,7 +1145,7 @@ function fillPrinterSel() {
   });
   s.value = printerIdx;
 }
-function savePrinters() { wsWrite(printers); fillPrinterSel(); }
+function savePrinters(replace = false) { wsWrite(printers, replace); fillPrinterSel(); }
 // Another tool or tab changed the shared list: take it, keeping the selected printer.
 wsOnChange((list) => {
   const cur = printers[printerIdx] && wsNorm(printers[printerIdx].url);
@@ -1152,8 +1163,9 @@ function renderPrinterTable() {
   printers.forEach((p, i) => {
     const tr = document.createElement("tr");
     tr.innerHTML = `<td style="width:35%"><input data-k="name" value="${esc(p.name || "")}" placeholder="Name"></td><td><input data-k="url" value="${esc(p.url || "")}" placeholder="http://192.168.1.50:7125"></td><td style="width:1%"><button data-del title="Remove">✕</button></td>`;
-    tr.querySelectorAll("[data-k]").forEach((inp) => inp.onchange = () => { p[inp.dataset.k] = inp.value.trim(); savePrinters(); });
-    tr.querySelector("[data-del]").onclick = () => { printers.splice(i, 1); printerIdx = Math.min(printerIdx, Math.max(0, printers.length - 1)); savePrinters(); renderPrinterTable(); };
+    // A changed address or a removed printer replaces the list; anything else only adds or renames.
+    tr.querySelectorAll("[data-k]").forEach((inp) => inp.onchange = () => { p[inp.dataset.k] = inp.value.trim(); savePrinters(inp.dataset.k === "url"); });
+    tr.querySelector("[data-del]").onclick = () => { printers.splice(i, 1); printerIdx = Math.min(printerIdx, Math.max(0, printers.length - 1)); savePrinters(true); renderPrinterTable(); };
     tb.appendChild(tr);
   });
 }
