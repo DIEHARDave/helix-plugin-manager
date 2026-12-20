@@ -1203,8 +1203,18 @@ async function runScan() {
         const name = await friendlyName(hit.url);  // "" = type it in the list
         const fw = await soft(detectFirmware(hit.url));
         row.innerHTML = `<span><b>${esc(name || "(no name in Fluidd or Mainsail)")}</b> <span class="small">${esc(hit.url)}</span>${fw ? ` <span class="badge">${esc(FW_LABEL[fw])}</span>` : ""}</span>`;
-        const b = document.createElement("button"); b.textContent = "Add";
-        b.onclick = () => { addPrinter(name, hit.url); b.disabled = true; b.textContent = "Added"; };
+        const known = printers.find((p) => wsNorm(p.url) === wsNorm(hit.url));
+        const rename = known && name && name !== known.name;
+        if (rename) row.innerHTML += `<span class="small" style="flex:none">now “${esc(known.name || "no name")}” in the list</span>`;
+        const b = document.createElement("button");
+        b.textContent = rename ? "Update name" : known ? "In the list" : "Add";
+        b.disabled = !!known && !rename;
+        if (rename) b.title = `Rename “${known.name || "no name"}” to “${name}”, as in Fluidd or Mainsail`;
+        b.onclick = () => {
+          if (rename) { known.name = name; savePrinters(); renderPrinterTable(); b.textContent = "Renamed"; }
+          else { addPrinter(name, hit.url); b.textContent = "Added"; }
+          b.disabled = true;
+        };
         row.appendChild(b);
       }
       $("scanList").appendChild(row);
