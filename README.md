@@ -35,7 +35,7 @@ HelixScreen itself (`helixscreen`) and DeltaKit Updater (`deltakit-updater`) are
   - **DeltaKit Updater:** its plugin list; Install and Remove set the plugin to yes or no, and DeltaKit Updater does the work in the background.
   - **Kiln OS:** Kiln's own `ENABLE_PLUGIN`, `DISABLE_PLUGIN`, `UPDATE_PLUGIN`, `REMOVE_PLUGIN`, and `INSTALL_PLUGIN` from Kiln's signed catalog (our catalog isn't used on Kiln: Kiln installs only from its own).
   - Changes are refused while a print is running or paused. **Check for updates** asks every update source again.
-- **Plugin configurations** links the settings pages the printer's plugins serve: Pushraker's push notifications, LaneTag for Klipper's scale page, the U1's Extended Firmware config, and every link in Mainsail's sidebar file (`config/.theme/navi.json`).
+- **Plugin configurations** links the settings pages the printer's plugins serve: Pushraker's push notifications, LaneTag for Klipper's scale page, and every link in Mainsail's sidebar file (`config/.theme/navi.json`). On a Snapmaker U1 the Extended Firmware's settings page has its own **Firmware Config** button in the top bar.
 - **Cameras** lists the printer's cameras from Moonraker with each camera server's own pages: **Settings** (image controls) on camera-streamer (`/webcam/control`, the U1) and mjpg-streamer (`/webcam/control.htm`), and the server's **Camera page**. µStreamer has no settings page.
 - **HelixScreen plugins** installs and updates HelixScreen plugins, this one included. Pick the printer, press **Install** next to Helix Plugins Manager, then turn it on on the screen (Settings > Plugins). From then on its Get Plugins tab installs the rest from the screen too.
 
