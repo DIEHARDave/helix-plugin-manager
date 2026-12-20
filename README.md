@@ -28,10 +28,11 @@ HelixScreen itself (`helixscreen`) and DeltaKit Updater (`deltakit-updater`) are
 
 ## Install from your browser (no SSH)
 
-[Printer Plugins Manager](https://projects.die-hard.net/tools/printer-plugins/) is the same manager as a web page, working through the printer's Moonraker: no SSH. The page is [`web/index.html`](web/index.html). It has two tabs:
+[Printer Plugins Manager](https://projects.die-hard.net/tools/printer-plugins/) is the same manager as a web page, working through the printer's Moonraker: no SSH. The page is [`web/index.html`](web/index.html). It has three tabs:
 
 - **Printer plugins** finds the printer's plugin manager and uses it: turn plugins on or off, update them (Moonraker's update manager), install more and remove them.
   Under the list, **Plugin configurations** links the settings pages the printer's plugins serve: Pushraker's push notifications, LaneTag for Klipper's scale page, the U1's Extended Firmware config, and every link in Mainsail's sidebar file (`config/.theme/navi.json`).
+- **Cameras** lists the printer's cameras from Moonraker with each camera server's own pages: **Settings** (image controls) on camera-streamer (`/webcam/control`, the U1) and mjpg-streamer (`/webcam/control.htm`), and the server's **Camera page**. µStreamer has no settings page.
   - **Zmod:** `ENABLE_PLUGIN` / `DISABLE_PLUGIN`. Install adds the plugin's `[update_manager]` section from [the catalog](catalog.json) to `mod_data/user.moonraker.conf` (the old file is kept as `.bak`), then `ENABLE_PLUGIN` downloads it. Remove takes the section out again; only plugins whose section is in `user.moonraker.conf` can be removed here. Zmod's own plugins that are off are hidden unless you tick the box. After an update the page offers Zmod's `REBOOT`.
   - **DeltaKit Updater:** its plugin list; Install and Remove set the plugin to yes or no, and DeltaKit Updater does the work in the background.
   - **Kiln OS:** Kiln's own `ENABLE_PLUGIN`, `DISABLE_PLUGIN`, `UPDATE_PLUGIN`, `REMOVE_PLUGIN`, and `INSTALL_PLUGIN` from Kiln's signed catalog (our catalog isn't used on Kiln: Kiln installs only from its own).

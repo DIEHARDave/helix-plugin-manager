@@ -106,7 +106,7 @@ table.plist input { width: 100%; }
   <button id="btnPrinters">Printers…</button>
 </header>
 <main>
-  <div class="tabs"><button id="tabScreen">HelixScreen plugins</button><button id="tabPrinter">Printer plugins <span id="ppTitle" class="small"></span></button></div>
+  <div class="tabs"><button id="tabScreen">HelixScreen plugins</button><button id="tabPrinter">Printer plugins <span id="ppTitle" class="small"></span></button><button id="tabCams">Cameras</button></div>
   <div id="httpsNote" class="note" hidden></div>
   <section id="paneScreen" class="pane">
   <p class="small">Installs HelixScreen plugins on the printer picked above, straight from each plugin's latest GitHub release. The files go into <code>config/helixscreen/plugins/&lt;id&gt;</code> through Moonraker: no SSH, no restart. HelixScreen never turns a new plugin on by itself: on the printer's screen, open <b>Settings &gt; Plugins</b>, turn it on and allow what it asks for.<br>
@@ -122,6 +122,11 @@ table.plist input { width: 100%; }
   <p class="small" style="margin-top:0">Pages the printer's plugins and add-ons serve for their settings: the ones this page knows (Pushraker, LaneTag for Klipper, the U1's Extended Firmware) and every link in Mainsail's sidebar file (<code>config/.theme/navi.json</code>). They open in a new tab, straight from the printer.</p>
   <div id="pcStatus" class="small"></div>
   <table class="pl"><thead><tr><th>Page</th><th>Address</th><th></th></tr></thead><tbody id="pcBody"></tbody></table>
+  </section>
+  <section id="paneCams" class="pane" hidden>
+  <p class="small">The printer's cameras, as its Moonraker lists them (the same list Mainsail and Fluidd show), with each camera server's own pages: <b>Settings</b> for image controls (focus, exposure, white balance…) where the server has them, <b>Camera page</b> for its own page with the stream and snapshot. They open in a new tab, straight from the printer. Resolution and frame rate are set where the camera service is started: on Kiln with <code>CAMERA_ON WIDTH= HEIGHT= FPS=</code>, on Zmod in its camera settings.</p>
+  <div id="camStatus" class="small"></div>
+  <table class="pl"><thead><tr><th>Camera</th><th>Server</th><th>Address</th><th></th></tr></thead><tbody id="camBody"></tbody></table>
   </section>
 </main>
 <footer class="site-footer" id="siteFooter">
@@ -746,6 +751,7 @@ async function readConfigPages(base, fw) {
   for (const n of Array.isArray(navi) ? navi : []) {
     if (!n || typeof n.href !== "string" || !n.href) continue;
     if (/^\/server\/pushraker/.test(n.href) && known.some((p) => p.from === "Pushraker")) continue;   // the sidebar link to the same settings
+    if (/^(https?:\/\/[^/]+)?\/webcam\d*(\/|$)/i.test(n.href)) continue;   // cameras: the Cameras tab
     const url = web(n.href), title = String(n.title || n.href).replace(/^[^\p{L}\p{N}]+/u, "").trim();
     if (seen.has(url) || known.some((p) => p.title.toLowerCase() === title.toLowerCase())) continue;
     seen.add(url);
@@ -755,6 +761,51 @@ async function readConfigPages(base, fw) {
   body.innerHTML = known.map((p) => `<tr><td><b>${esc(p.title)}</b><div class="about">${esc(p.from)}</div></td>
     <td class="small">${esc(p.url)}</td>
     <td class="act"><a href="${esc(p.url)}" target="_blank" rel="noopener"><button>Open</button></a></td></tr>`).join("");
+}
+
+// ---------- Cameras ----------
+// Moonraker's webcam list; screens (iframe entries) are left out. Each camera
+// server serves its own pages next to the stream (/webcam/ ...):
+// - camera-streamer (U1): control = V4L2 controls, and its own page.
+// - mjpg-streamer (C5, V400): control.htm = image controls (builds without its
+//   web pages answer 404 there). It is the one that lets other sites read its
+//   snapshot (Access-Control-Allow-Origin: *), which is how it is told apart.
+// - uStreamer (AD5X with Zmod or Kiln) and others: their own page only.
+function camBase(u) {
+  const q = u.indexOf("?"); if (q >= 0) u = u.slice(0, q);
+  return u.endsWith("/") ? u : u.slice(0, u.lastIndexOf("/") + 1);
+}
+async function readCameras() {
+  const pr = printers[printerIdx], body = $("camBody"), st = $("camStatus");
+  body.innerHTML = "";
+  if (!pr) { st.textContent = NO_PRINTER; return; }
+  const base = pr.url.replace(/\/$/, "");
+  st.textContent = "Reading the printer's cameras…";
+  let host = ""; try { host = new URL(base).hostname; } catch (e) {}
+  const abs = (h) => /^https?:\/\//i.test(h) ? h : `http://${host}${h.startsWith("/") ? "" : "/"}${h}`;
+  let cams;
+  try { cams = ((await mrJson(base, "/server/webcams/list")).webcams || []).filter((w) => w.service !== "iframe" && (w.stream_url || w.snapshot_url)); }
+  catch (e) { st.textContent = `Could not read the cameras from ${base} (${e.message}).`; return; }
+  const rows = await Promise.all(cams.map(async (w) => {
+    const page = abs(camBase(w.stream_url || w.snapshot_url));
+    const svc = String(w.service || "");
+    let server = "", settings = "";
+    if (/camera-?streamer/i.test(svc)) { server = "camera-streamer"; settings = page + "control"; }
+    else {
+      const snap = abs(w.snapshot_url || camBase(w.stream_url) + "?action=snapshot");
+      let open = false;
+      try { open = (await fetch(snap, { cache: "no-store", signal: AbortSignal.timeout(4000) })).ok; } catch (e) {}
+      if (open) { server = "mjpg-streamer"; settings = page + "control.htm"; }
+      else server = /mjpeg/i.test(svc) ? "µStreamer or similar (no settings page)" : svc || "unknown";
+    }
+    return { name: w.name || "Camera", svc, server, page, settings };
+  }));
+  if (pr.url.replace(/\/$/, "") !== base || tab !== "cams") return;
+  st.textContent = rows.length ? "" : "This printer lists no cameras in Moonraker.";
+  const btn = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener"><button>${t}</button></a>`;
+  body.innerHTML = rows.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="about">${esc(r.svc)}</div></td>
+    <td class="small">${esc(r.server)}</td><td class="small">${esc(r.page)}</td>
+    <td class="act">${r.settings ? btn(r.settings, "Settings") : ""}${btn(r.page, "Camera page")}</td></tr>`).join("");
 }
 
 // ---------- Zmod ----------
@@ -1161,14 +1212,14 @@ function renderPrinter() {
 let tab = "screen";
 function setTab(t) {
   tab = t;
-  $("panePrinter").hidden = t !== "printer"; $("paneScreen").hidden = t !== "screen";
-  $("tabPrinter").classList.toggle("active", t === "printer"); $("tabScreen").classList.toggle("active", t === "screen");
+  $("panePrinter").hidden = t !== "printer"; $("paneScreen").hidden = t !== "screen"; $("paneCams").hidden = t !== "cams";
+  $("tabPrinter").classList.toggle("active", t === "printer"); $("tabScreen").classList.toggle("active", t === "screen"); $("tabCams").classList.toggle("active", t === "cams");
   readTab();
 }
 function readTab() {
   if (!printers.length) return;
   checkPrinter(printerIdx);
-  if (tab === "printer") readPrinterPlugins(); else readPlugins();
+  if (tab === "printer") readPrinterPlugins(); else if (tab === "cams") readCameras(); else readPlugins();
 }
 // The name the owner gave the printer in Fluidd, else in Mainsail; else none
 // (the name is then typed in Printers…).
@@ -1203,6 +1254,7 @@ async function renameIfHostname(pr) {
 }
 $("tabPrinter").onclick = () => setTab("printer");
 $("tabScreen").onclick = () => setTab("screen");
+$("tabCams").onclick = () => setTab("cams");
 $("ppCheck").onclick = checkUpdates;
 
 // ---------------------------------------------------------------------------
