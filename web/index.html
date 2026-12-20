@@ -1165,16 +1165,19 @@ function addPrinter(name, url) {
 }
 // A Moonraker that blocks this page's origin still answers a no-cors request,
 // so it shows up as "found, blocked" instead of disappearing.
+// Is Moonraker at ip:port? Only a timeout means nobody is there: a quick
+// failure is often a Moonraker that doesn't allow this page (CORS), which a
+// no-cors request still reaches. (Judging by how long the first try took
+// missed printers on HTTPS, where empty addresses slow the whole scan down.)
 async function probe(ip, port) {
   const url = `http://${ip}:${port}`;
-  const t0 = performance.now();
   try {
-    const r = await fetch(url + "/server/info", { cache: "no-store", signal: AbortSignal.timeout(1500) });
+    const r = await fetch(url + "/server/info", { cache: "no-store", signal: AbortSignal.timeout(2500) });
     if (r.ok) return { url, ok: true };
   } catch (e) {
-    if (e.name === "TimeoutError" || performance.now() - t0 > 1400) return null;
+    if (e.name === "TimeoutError") return null;
   }
-  try { await fetch(url + "/server/info", { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(1500) }); return { url, ok: false }; }
+  try { await fetch(url + "/server/info", { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(2500) }); return { url, ok: false }; }
   catch (e) { return null; }
 }
 function guessSubnet() {
@@ -1198,7 +1201,15 @@ async function runScan() {
       found++;
       const row = document.createElement("div"); row.className = "pal";
       if (!hit.ok) {
-        row.innerHTML = `<span><b>${esc(hit.url)}</b><br><span class="small">Moonraker found, but it blocks this page. Add <code>${esc(location.origin)}</code> to [authorization] cors_domains in its moonraker.conf, restart Moonraker, then scan again.</span></span>`;
+        // Found, but its Moonraker doesn't allow this page yet: say exactly what to add,
+        // and let it go in the list now (the name comes once Moonraker allows the page).
+        row.innerHTML = `<span><b>${esc(hit.url)}</b><br><span class="small">Moonraker is there but doesn't allow this page yet. In the printer's Moonraker settings (Mainsail or Fluidd: Machine › <code>moonraker.conf</code>; on Zmod: <code>mod_data/user.moonraker.conf</code>), add this page's address under <code>[authorization]</code>, keep the lines already there, restart Moonraker and scan again:</span><pre style="margin:4px 0;padding:6px 8px;background:#101216;border-radius:6px;font-size:12px">[authorization]\ncors_domains:\n    ${esc(location.origin)}</pre></span>`;
+        const add = document.createElement("button");
+        const listed = printers.some((p) => wsNorm(p.url) === wsNorm(hit.url));
+        add.textContent = listed ? "In the list" : "Add anyway"; add.disabled = listed;
+        add.title = "Put it in the printer list now; it works once Moonraker allows this page";
+        add.onclick = () => { addPrinter("", hit.url); add.disabled = true; add.textContent = "Added"; };
+        row.appendChild(add);
       } else {
         const name = await friendlyName(hit.url);  // "" = type it in the list
         const fw = await soft(detectFirmware(hit.url));
@@ -1220,7 +1231,7 @@ async function runScan() {
       $("scanList").appendChild(row);
     }
   }
-  await Promise.all(Array.from({ length: 32 }, worker));
+  await Promise.all(Array.from({ length: 16 }, worker));
   $("scanStatus").textContent = `Done: ${found} Moonraker found.`;
   $("btnScanGo").disabled = false;
 }
