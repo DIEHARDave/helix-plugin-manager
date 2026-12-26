@@ -13,9 +13,9 @@
 --   ENABLE_PLUGIN / DISABLE_PLUGIN NAME=<name> switch it; both end with a
 --   FIRMWARE_RESTART, so switching waits for an idle printer.
 --
--- DeltaKit Updater (FLSun T1): its Moonraker component deltakit (flsun_plugins before v0.11.0) answers
---   server.flsun_plugins.list (each plugin: chosen yes/no and installed)
---   and server.flsun_plugins.set (writes the choice to deltakit_plugins.cfg;
+-- DeltaKit Updater (FLSun printers): its Moonraker component deltakit answers
+--   server.deltakit.list (each plugin: chosen yes/no and installed)
+--   and server.deltakit.set (server.flsun_plugins.* before v0.9.3) (writes the choice to deltakit_plugins.cfg;
 --   deltakit-updater.service installs or removes it in the background, after
 --   any print).
 --
@@ -302,8 +302,23 @@ local flsun = {
     hint = "Tap a plugin to install or remove it. DeltaKit Updater does it in the background, after any print.",
 }
 
+-- The DeltaKit Updater's endpoints: server.deltakit.*, or before its v0.9.3
+-- only server.flsun_plugins.*.
+local dk_prefix = "server.deltakit."
+
+local function dk_rpc(name, params)
+    local res, err = rpc(dk_prefix .. name, params)
+    if not res and dk_prefix == "server.deltakit."
+       and tostring(err):lower():find("not found", 1, true) then
+        local old, old_err = rpc("server.flsun_plugins." .. name, params)
+        if old then dk_prefix = "server.flsun_plugins." end
+        return old, old_err
+    end
+    return res, err
+end
+
 function flsun.load()
-    local res, err = rpc("server.flsun_plugins.list")
+    local res, err = dk_rpc("list")
     if not res then
         return nil, "DeltaKit Updater too old for this screen, update it (" .. tostring(err) .. ")"
     end
@@ -320,7 +335,7 @@ function flsun.load()
 end
 
 function flsun.set(name, enable)
-    local res, err = rpc("server.flsun_plugins.set", {name = name, enabled = enable})
+    local res, err = dk_rpc("set", {name = name, enabled = enable})
     if not res then return nil, err end
     return enable and " will be installed" or " will be removed"
 end
@@ -397,7 +412,7 @@ local function detect()
     local k = q and q.status and q.status.ad5x_plugins
     if type(k) == "table" and k.api_version ~= nil then return "kiln" end
     -- Asking DeltaKit Updater itself also proves its endpoints are there.
-    local f, ferr = rpc("server.flsun_plugins.list")
+    local f, ferr = dk_rpc("list")
     if f then return flsun end
     local z, zerr = helix.moonraker.download("config", ZMOD_PLUGINS_CFG)
     if z then return zmod end
@@ -1121,7 +1136,7 @@ end
 local gh_proxy = nil
 
 local function gh_proxy_get(url, accept)
-    local res, err = rpc("server.flsun_plugins.github", {url = url, accept = accept})
+    local res, err = dk_rpc("github", {url = url, accept = accept})
     if not res then
         if gh_proxy == nil and tostring(err):lower():find("not found", 1, true) then
             gh_proxy = false
@@ -2219,7 +2234,7 @@ end
 local function printer_install(r, progress)
     if backend == zmod then return zmod_install(r, progress) end
     if backend == flsun then
-        local res, err = rpc("server.flsun_plugins.set", {name = r.name, enabled = true})
+        local res, err = dk_rpc("set", {name = r.name, enabled = true})
         if not res then return nil, tostring(err) end
         set_record(r.id, "printer")
         return "will be installed in the background. It is in Software now"
@@ -2354,7 +2369,7 @@ local function comm_remove(id)
     elseif backend == zmod then
         done, err = zmod_remove(r, progress)
     elseif backend == flsun then
-        local res, serr = rpc("server.flsun_plugins.set", {name = r.name, enabled = false})
+        local res, serr = dk_rpc("set", {name = r.name, enabled = false})
         if res then
             set_record(r.id, nil)
             done = "will be removed in the background"

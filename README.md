@@ -20,7 +20,7 @@ It works with the printer's own plugin manager:
 | Printer | Plugin manager | Turning a plugin on or off |
 |---|---|---|
 | Zmod (AD5M, AD5X, Creator 5 Pro) | Zmod | Runs Zmod's `ENABLE_PLUGIN NAME=<name>` / `DISABLE_PLUGIN NAME=<name>`, as if typed in the console. Zmod restarts Klipper after each change. |
-| DeltaKit | [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater) | Sets the plugin to yes or no in `deltakit_plugins.cfg` through DeltaKit Updater's `server.flsun_plugins.set`. DeltaKit Updater installs or removes it in the background, after any print. |
+| DeltaKit | [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater) | Sets the plugin to yes or no in `deltakit_plugins.cfg` through DeltaKit Updater's `server.deltakit.set`. DeltaKit Updater installs or removes it in the background, after any print. |
 | Snapmaker U1 | [Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware)'s Firmware Config | Picks another option for a Firmware Config setting, through this plugin's `paxx_settings` Moonraker component. Firmware Config runs that option's script in the background, as its web page does. |
 | Kiln OS | Kiln | Not from here: Kiln's screen has Settings > Printer > Plugins. The page opens on the HelixScreen tab and has no Software tab. |
 
@@ -76,7 +76,7 @@ HelixScreen itself (`helixscreen`) and DeltaKit Updater (`deltakit-updater`) are
 
 The list shows every plugin in `deltakit_plugins.cfg`. The state column shows "Installing..." or "Removing..." while DeltaKit Updater works; the list follows it while it is open.
 
-Needs a DeltaKit Updater with the `server.flsun_plugins.list` and `server.flsun_plugins.set` endpoints.
+Needs a DeltaKit Updater with the `server.deltakit.list` and `server.deltakit.set` endpoints.
 
 ### Install on the T1
 
@@ -274,7 +274,7 @@ It does nothing when the latest release is already installed (`FORCE=1` installs
 ## Permissions
 
 - `gcode`: Zmod's `ENABLE_PLUGIN` and `DISABLE_PLUGIN`.
-- `moonraker_write`: reading Zmod's config files through Moonraker's file API (the plugin never writes them), writing HelixScreen plugins into `config/helixscreen/plugins/`, Moonraker's update manager, DeltaKit Updater's `server.flsun_plugins.set` and the U1's `server.paxx_settings.set`.
+- `moonraker_write`: reading Zmod's config files through Moonraker's file API (the plugin never writes them), writing HelixScreen plugins into `config/helixscreen/plugins/`, Moonraker's update manager, DeltaKit Updater's `server.deltakit.set` and the U1's `server.paxx_settings.set`.
 - `http`: GitHub (`api.github.com` and `raw.githubusercontent.com`), for the latest releases and the files of HelixScreen plugins. Nothing else. An update that adds this permission waits for you to allow it in Settings > Plugins.
 
 ## License
