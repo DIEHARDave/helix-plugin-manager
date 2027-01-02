@@ -23,6 +23,9 @@
 #       which a reboot keeps. A firmware update removes the component link
 #       and the action: run this again.
 #
+# On all three it also adds the manager's web page to Moonraker (moonraker/):
+# http://<printer>/server/helix_plugins/page
+#
 # Running it again is safe. Then turn the plugin on in HelixScreen:
 # Settings > Plugins > Helix Plugins Manager.
 
@@ -34,6 +37,18 @@ REPO=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 
 msg() { printf '%s: %s\n' "$NAME" "$*"; }
 die() { printf '%s: ERROR: %s\n' "$NAME" "$*" >&2; exit 1; }
+# Runs the given Moonraker restart command, except during a print.
+restart_moonraker() {
+    STATE=$(curl -s -m 5 "http://127.0.0.1:7125/printer/objects/query?print_stats=state" 2>/dev/null \
+        | sed -n 's/.*"state": *"\([a-z]*\)".*/\1/p') || STATE=
+    case "$STATE" in
+        printing|paused) msg "a print is $STATE: the web page starts at Moonraker's next restart" ;;
+        *)
+            msg "restarting Moonraker for the web page"
+            "$@" >/dev/null 2>&1 || msg "restart Moonraker yourself to start the web page"
+            ;;
+    esac
+}
 
 [ -f "$REPO/$ID/manifest.json" ] || die "no $ID/manifest.json next to this script"
 
@@ -119,4 +134,36 @@ if [ "$PLATFORM" = paxx ]; then
         /etc/init.d/S61moonraker restart >/dev/null 2>&1 || msg "restart Moonraker yourself: /etc/init.d/S61moonraker restart"
     fi
 fi
+
+# The same manager as a web page, served by the printer's own Moonraker
+# (moonraker/). The screen plugin works without it, so a failure here doesn't
+# stop the install.
+PAGE="http://<printer>/server/helix_plugins/page"
+WEB_CONF=helix-plugins-web.conf
+WEB=
+case "$PLATFORM" in
+    zmod)
+        WEB=$(sh "$REPO/moonraker/zmod.sh" install) || WEB=failed
+        ;;
+    flsun)
+        ln -sfn "$REPO/moonraker/$WEB_CONF" "$CONFIG_REAL/$WEB_CONF"
+        WEB=$(sh "$REPO/moonraker/link.sh" install "$HOME/moonraker" "$CONFIG_REAL/moonraker.conf" "$WEB_CONF") || WEB=failed
+        ;;
+    paxx)
+        WEB=$(sh "$REPO/moonraker/link.sh" install /home/lava/moonraker "$CFG" "$REPO/moonraker/$WEB_CONF") || WEB=failed
+        ;;
+esac
+case "$WEB" in
+    '') ;;
+    failed) msg "the web page was not added (the screen plugin works without it)" ;;
+    *changed)
+        case "$PLATFORM" in
+            flsun) restart_moonraker sudo -n systemctl restart moonraker ;;
+            paxx) restart_moonraker /etc/init.d/S61moonraker restart ;;
+            *) msg "the web page starts when Moonraker restarts (reboot, or restart Moonraker in Mainsail or Fluidd)" ;;
+        esac
+        msg "web page: $PAGE"
+        ;;
+    *) msg "web page: $PAGE" ;;
+esac
 msg "installed ($PLATFORM). Turn it on in HelixScreen: Settings > Plugins > Helix Plugins Manager"

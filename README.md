@@ -43,6 +43,27 @@ HelixScreen itself (`helixscreen`) and DeltaKit Updater (`deltakit-updater`) are
 - On projects.die-hard.net (HTTPS) it works in Chrome or Edge 142 or newer: allow **local network access** when asked, and add `https://projects.die-hard.net` to `[authorization] cors_domains` in the printer's `moonraker.conf`. With other browsers, save `web/index.html` and serve it from a plain `http://` web server on your network (that server's address goes in `cors_domains` instead).
 - The screen-only install is all of Helix Plugins Manager on Zmod, the FLSun T1 and Kiln. On the Snapmaker U1, the System and Updates tabs also need the [U1 install](#install-on-the-u1).
 
+## The page on the printer
+
+On Zmod, DeltaKit and the Snapmaker U1, installing Helix Plugins Manager also puts this page on the printer itself:
+
+```
+http://PRINTER/server/helix_plugins/page
+```
+
+It does the same as the page above, for that printer only, and is laid out like a settings page: a menu on the left, a page of rows with switches, and on a phone the menu first, then a page with a back arrow. There is no printer to add, no `cors_domains` and no HTTPS to set up. While a print runs or is paused, the printer plugin buttons are off. The page can't switch itself off or remove itself; the printer's own plugin commands and the screen can.
+
+Mainsail gets a **Printer plugins** entry in its sidebar (`config/.theme/navi.json`). Fluidd has no such file, so there open the address or bookmark it. To leave the entry out, set `sidebar_link: False` under `[helix_plugins_web]` in `moonraker/helix-plugins-web.conf`.
+
+A small Moonraker component (`moonraker/components/helix_plugins_web.py`) serves the page. Moonraker has to restart once to load it:
+
+- **Zmod:** the page is there after the next reboot, or after restarting Moonraker in Mainsail or Fluidd. If you updated from a version without the page, run `ENABLE_PLUGIN NAME=helix-plugin-manager` once first: an update alone doesn't run the installer.
+- **DeltaKit and the U1:** the installer restarts Moonraker, except during a print.
+
+Kiln OS isn't covered: its plugins are in Kiln's own Settings.
+
+The page has no login of its own. What it does goes through Moonraker, which answers only the addresses it trusts; on a Moonraker with forced logins the page loads but can't read anything.
+
 ## Zmod
 
 - **Plugins:** each `[update_manager <name>]` entry of type `git_repo` whose path is in `mod_data/plugins/`. It reads `moonraker.conf`, `mod_data/extra_plugins.moonraker.conf`, `mod_data/plugins.moonraker.conf` and `mod_data/user.moonraker.conf`. These entries are the plugins that `ENABLE_PLUGIN` accepts.

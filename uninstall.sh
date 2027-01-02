@@ -10,13 +10,18 @@ set -eu
 NAME=helix-plugin-manager
 ID=plugin-manager
 
+REPO=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+
 PAXX=no
+PLATFORM=flsun
 if [ -n "${CONFIG_DIR:-}" ]; then
-    :
+    PLATFORM=custom
 elif [ -f /usr/local/bin/firmware-config.py ] && [ -d /home/lava/printer_data/config ]; then
     PAXX=yes
+    PLATFORM=paxx
     CONFIG_DIR=/home/lava/printer_data/config
 elif [ -d /opt/config/mod_data ]; then
+    PLATFORM=zmod
     CONFIG_DIR=/opt/config
 else
     CONFIG_DIR="${PRINTER_DATA:-$HOME/printer_data}/config"
@@ -29,6 +34,21 @@ if [ -L "$TARGET" ]; then
 elif [ -e "$TARGET" ]; then
     printf '%s: %s is not install.sh'"'"'s link; left alone\n' "$NAME" "$TARGET"
 fi
+
+# The web page (moonraker/). On Zmod and DeltaKit, Moonraker serves it until
+# its next restart.
+WEB_CONF=helix-plugins-web.conf
+case "$PLATFORM" in
+    zmod) sh "$REPO/moonraker/zmod.sh" remove || true ;;
+    flsun)
+        sh "$REPO/moonraker/link.sh" remove "$HOME/moonraker" "$CONFIG_DIR/moonraker.conf" "$WEB_CONF" "$CONFIG_DIR" || true
+        if [ -L "$CONFIG_DIR/$WEB_CONF" ]; then rm "${CONFIG_DIR:?}/${WEB_CONF:?}"; fi
+        ;;
+    paxx)
+        sh "$REPO/moonraker/link.sh" remove /home/lava/moonraker \
+            "$CONFIG_DIR/extended/moonraker/90_helix_plugin_manager.cfg" "$REPO/moonraker/$WEB_CONF" "$CONFIG_DIR" || true
+        ;;
+esac
 
 if [ "$PAXX" = yes ]; then
     COMPONENT=/home/lava/moonraker/moonraker/components/paxx_settings.py
