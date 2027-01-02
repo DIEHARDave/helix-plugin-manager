@@ -57,7 +57,7 @@ Mainsail gets a **Printer plugins** entry in its sidebar (`config/.theme/navi.js
 
 A small Moonraker component (`moonraker/components/helix_plugins_web.py`) serves the page. Moonraker has to restart once to load it:
 
-- **Zmod:** the page is there after the next reboot, or after restarting Moonraker in Mainsail or Fluidd. If you updated from a version without the page, run `ENABLE_PLUGIN NAME=helix-plugin-manager` once first: an update alone doesn't run the installer.
+- **Zmod:** the page is there after the next reboot, or after restarting Moonraker in Mainsail or Fluidd. If you updated from a version without the page, run `ENABLE_PLUGIN NAME=helix-plugin-manager` once first: an update alone doesn't run the installer. After an update that changes the component itself (not only the page), reboot: Restart Moonraker keeps the old code loaded.
 - **DeltaKit and the U1:** the installer restarts Moonraker, except during a print.
 
 Kiln OS isn't covered: its plugins are in Kiln's own Settings.
