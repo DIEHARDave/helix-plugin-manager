@@ -19,6 +19,9 @@
 --   deltakit-updater.service installs or removes it in the background, after
 --   any print).
 --
+-- HydraKit (Sovol M1D): the same as DeltaKit Updater, at server.hydrakit.*
+--   (hydrakit_plugins.cfg, hydrakit.service). Both are the backend `flsun`.
+--
 -- Snapmaker U1 (paxx12's Extended Firmware): its Firmware Config page sets
 --   the firmware's extras, each a setting with two or more options. The
 --   paxx_settings Moonraker component (paxx/paxx_settings.py) passes
@@ -56,7 +59,7 @@ local SELF = "helix-plugin-manager"
 local PROTECTED = {
     helixscreen = true, ["helix-screen"] = true, helix = true,
     flsun_updater = true, ["flsun-updater"] = true,
-    deltakit_updater = true, ["deltakit-updater"] = true,
+    deltakit_updater = true, ["deltakit-updater"] = true, hydrakit = true,
     -- Snapmaker U1 Firmware Config: the page itself, the screen, and what
     -- could lock you out (paxx_settings refuses them too)
     ["firmware-config"] = true, gui = true, ["firmware-upgrade-channel"] = true,
@@ -294,10 +297,13 @@ function zmod.visible(p)
     return show_ghzserg ~= false or not p.zmod_own or p.enabled
 end
 
--- ---------- DeltaKit Updater ----------
+-- ---------- DeltaKit Updater and HydraKit ----------
 
+-- key: its name in the catalog's `printer` and `firmware`. use_hydrakit()
+-- makes it HydraKit's.
 local flsun = {
     label = "DeltaKit Updater",
+    key = "flsun",
     restarts_klipper = false,
     hint = "Tap a plugin to install or remove it. DeltaKit Updater does it in the background, after any print.",
 }
@@ -317,12 +323,19 @@ local function dk_rpc(name, params)
     return res, err
 end
 
+local function use_hydrakit()
+    dk_prefix = "server.hydrakit."
+    flsun.label = "HydraKit"
+    flsun.key = "hydrakit"
+    flsun.hint = "Tap a plugin to install or remove it. HydraKit does it in the background, after any print."
+end
+
 function flsun.load()
     local res, err = dk_rpc("list")
     if not res then
-        return nil, "DeltaKit Updater too old for this screen, update it (" .. tostring(err) .. ")"
+        return nil, flsun.label .. " too old for this screen, update it (" .. tostring(err) .. ")"
     end
-    if not res.ready then return nil, "DeltaKit Updater is still setting up; try again in a minute" end
+    if not res.ready then return nil, flsun.label .. " is still setting up; try again in a minute" end
     local found = {}
     for _, p in ipairs(res.plugins or {}) do
         if type(p.name) == "string" then
@@ -414,6 +427,10 @@ local function detect()
     -- Asking DeltaKit Updater itself also proves its endpoints are there.
     local f, ferr = dk_rpc("list")
     if f then return flsun end
+    if rpc("server.hydrakit.list") then
+        use_hydrakit()
+        return flsun
+    end
     local z, zerr = helix.moonraker.download("config", ZMOD_PLUGINS_CFG)
     if z then return zmod end
     local p, perr = rpc("server.paxx_settings.list")
@@ -571,7 +588,7 @@ load = function(refresh)
         loading = false
         plugins = {}
         render()
-        status:set("No plugin manager found (Zmod, DeltaKit Updater or Snapmaker U1 Extended Firmware)")
+        status:set("No plugin manager found (Zmod, DeltaKit Updater, HydraKit or Snapmaker U1 Extended Firmware)")
         hint:set(why and why:sub(1, 300) or "")
         return
     end
@@ -708,8 +725,8 @@ function ask_switch(p)
             or "Zmod turns the plugin off, runs its uninstall script and restarts Klipper. Its files and settings stay."
     else
         msg = enable
-            and "DeltaKit Updater downloads and installs the plugin in the background, after any print. It may restart Klipper or Moonraker."
-            or "DeltaKit Updater runs the plugin's uninstall script and deletes its folder, after any print. It may restart Klipper or Moonraker."
+            and flsun.label .. " downloads and installs the plugin in the background, after any print. It may restart Klipper or Moonraker."
+            or flsun.label .. " runs the plugin's uninstall script and deletes its folder, after any print. It may restart Klipper or Moonraker."
     end
     helix.ui.confirm((enable and "Turn on " or "Turn off ") .. p.title .. "?", msg, {
         severity = enable and "info" or "warning",
@@ -982,7 +999,7 @@ local catalog_from = "bundled"  -- "bundled", "saved" or "GitHub"
 
 local screen = {}         -- id -> {id, title, version, entry, installed, latest, state, can}
 
--- The catalog's printer-plugin names ({zmod =, flsun =, u1 =, kiln =}) for
+-- The catalog's printer-plugin names ({zmod =, flsun =, hydrakit =, u1 =, kiln =}) for
 -- a plugin id of kind "printer", or nil for a HelixScreen-only plugin.
 local function printer_names(id)
     for _, k in ipairs(KNOWN) do
@@ -1278,7 +1295,7 @@ local function catalog_entry(e)
     if e.printer ~= nil then
         if kind ~= "printer" or type(e.printer) ~= "table" then return nil, "bad printer" end
         k.printer = {}
-        for _, key in ipairs({"zmod", "flsun", "u1", "kiln"}) do
+        for _, key in ipairs({"zmod", "flsun", "hydrakit", "u1", "kiln"}) do
             local v = e.printer[key]
             if v ~= nil then
                 if not name_ok(v) then return nil, "bad printer." .. key end
@@ -1291,7 +1308,7 @@ local function catalog_entry(e)
     if e.printer_old ~= nil then
         if kind ~= "printer" or type(e.printer_old) ~= "table" then return nil, "bad printer_old" end
         k.printer_old = {}
-        for _, key in ipairs({"zmod", "flsun", "u1", "kiln"}) do
+        for _, key in ipairs({"zmod", "flsun", "hydrakit", "u1", "kiln"}) do
             local v = e.printer_old[key]
             if v ~= nil then
                 if not name_ok(v) then return nil, "bad printer_old." .. key end
@@ -1316,7 +1333,7 @@ local function catalog_entry(e)
         k.community = e.community
     end
     if e.firmware ~= nil then
-        -- The firmware the entry is offered on: zmod, flsun, u1, kiln, or
+        -- The firmware the entry is offered on: zmod, flsun, hydrakit, u1, kiln, or
         -- klipper (any other Klipper printer). Names this version doesn't
         -- know are kept: they simply never match.
         if type(e.firmware) ~= "table" or #e.firmware == 0 then return nil, "bad firmware" end
@@ -1373,7 +1390,7 @@ end
 local function firmware_id()
     if on_kiln then return "kiln" end
     if backend == zmod then return "zmod" end
-    if backend == flsun then return "flsun" end
+    if backend == flsun then return flsun.key end
     if backend == paxx then return "u1" end
     return "klipper"
 end
@@ -1927,7 +1944,7 @@ end
 --            Software Updates entry:
 --     Zmod: an [update_manager] section in mod_data/user.moonraker.conf, a
 --           Moonraker restart (which clones it), then ENABLE_PLUGIN.
---     DeltaKit Updater: its registry installs it in the background.
+--     DeltaKit Updater, HydraKit: its registry installs it in the background.
 --     Snapmaker U1: the helix-plugin-update action downloads it (only
 --           names on its install list).
 --     Kiln OS: needs a clone over SSH, so the row says how.
@@ -1984,7 +2001,7 @@ local function printer_name(k, old)
     if type(p) ~= "table" then p = {} end
     if on_kiln then return p.kiln end
     if backend == zmod then return p.zmod end
-    if backend == flsun then return p.flsun end
+    if backend == flsun then return p[flsun.key] end
     if backend == paxx then return p.u1 end
     return nil
 end
@@ -2147,7 +2164,7 @@ load_comm = function(do_refresh)
                     r.why = r.title .. " has no install for " .. backend.label
                 elseif offered and not offered[r.name] then
                     r.state = "Not listed"
-                    r.why = "this DeltaKit Updater doesn't list " .. r.name .. ": update DeltaKit Updater"
+                    r.why = "this " .. backend.label .. " doesn't list " .. r.name .. ": update " .. backend.label
                 else
                     r.can = true
                 end
@@ -2454,7 +2471,7 @@ local function ask_comm_install(r)
             .. "), restarts Moonraker so it downloads github.com/" .. k.repo
             .. ", then turns it on (ENABLE_PLUGIN). Klipper restarts."
     elseif backend == flsun then
-        how = "DeltaKit Updater installs " .. r.name .. " from github.com/" .. k.repo
+        how = flsun.label .. " installs " .. r.name .. " from github.com/" .. k.repo
             .. " in the background, with its Software Updates entry. Klipper restarts."
     else
         how = "Downloads " .. r.name .. " from github.com/" .. k.repo .. " (" .. channel()
@@ -2490,7 +2507,7 @@ local function ask_comm_remove(r)
     elseif backend == zmod then
         how = "Turns it off (DISABLE_PLUGIN, which runs its uninstall), removes its Software Updates entry, restarts Moonraker and deletes mod_data/plugins/" .. r.name .. ". Klipper restarts."
     elseif backend == flsun then
-        how = "DeltaKit Updater runs its uninstall and deletes the clone, in the background."
+        how = flsun.label .. " runs its uninstall and deletes the clone, in the background."
     else
         how = "Runs its uninstall script as root and deletes /home/lava/printer_data/" .. tostring(r.name) .. ". Klipper restarts."
     end
@@ -2664,7 +2681,7 @@ end
 local function sw_update_msg(list)
     local after = backend == zmod
         and "Then the printer needs a reboot to load it (offered afterwards). If a plugin's notes ask for it, turn it off and on again instead, so Zmod runs its install script."
-        or "DeltaKit Updater sets each plugin up again afterwards; that may restart Klipper or Moonraker."
+        or backend.label .. " sets each plugin up again afterwards; that may restart Klipper or Moonraker."
     return "Moonraker's update manager updates " .. list .. ". " .. after
 end
 

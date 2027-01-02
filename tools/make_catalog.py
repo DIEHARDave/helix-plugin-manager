@@ -27,7 +27,7 @@ OUT = os.path.join(ROOT, "plugin-manager", "known_plugins.lua")
 
 FORMAT = 1
 KINDS = {"screen", "printer"}
-PRINTERS = ("zmod", "flsun", "u1", "kiln")
+PRINTERS = ("zmod", "flsun", "hydrakit", "u1", "kiln")
 ID = re.compile(r"^[a-z][a-z0-9-]{1,31}$")
 REPO = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 NAME = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -35,7 +35,7 @@ PATH = re.compile(r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
 FEATURE = re.compile(r"^[a-z0-9_]{1,32}$")
 KEYS = ["id", "kind", "title", "repo", "path", "entry", "about", "printer", "printer_old", "with",
         "channel", "community", "firmware", "requires", "unless", "needs", "note"]
-FIRMWARE = ("zmod", "flsun", "u1", "kiln", "klipper")
+FIRMWARE = ("zmod", "flsun", "hydrakit", "u1", "kiln", "klipper")
 OBJECT = re.compile(r"^[A-Za-z0-9_. -]{1,64}$")
 
 

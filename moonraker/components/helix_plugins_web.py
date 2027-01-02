@@ -1,7 +1,7 @@
 # Helix Plugins Manager's web page, served by the printer: web/index.html at
 # /server/helix_plugins/page, and a "Printer plugins" entry in Mainsail's
-# sidebar (config/.theme/navi.json) and, on Zmod, in Fluidd's (a script in its
-# index.html).
+# sidebar (config/.theme/navi.json) and, on Zmod, DeltaKit and HydraKit, in
+# Fluidd's (a script in its index.html).
 #
 # The page does the work itself, through Moonraker's own API. This component
 # only serves it, and reads the file for each request, so an updated page
@@ -28,7 +28,9 @@ PAGE_PATH = "/server/helix_plugins/page"
 MENU = os.path.join(PLUGIN_DIR, "web", "fluidd-menu.js")
 MENU_PATH = "/server/helix_plugins/fluidd-menu.js"
 MENU_TAG = '<!-- helix_plugins --><script src="%s" defer></script>' % MENU_PATH
-FLUIDD_DIR = "/root/fluidd"       # Zmod's, as its Moonraker sees it
+FLUIDD_ZMOD = "/root/fluidd"      # as Zmod's Moonraker sees it
+FLUIDD_HOME = "~/fluidd"          # DeltaKit Updater's and HydraKit's
+KIT_FILES = ("deltakit_plugins.cfg", "flsun_plugins.cfg", "hydrakit_plugins.cfg")
 NAVI_TITLE = "Printer plugins"
 # mdi-puzzle
 NAVI_ICON = ("M20.5,11H19V7C19,5.89 18.1,5 17,5H13V3.5A2.5,2.5 0 0,0 10.5,1A2.5,2.5 0 0,0 "
@@ -111,17 +113,25 @@ def _replace(path, text):
     os.replace(tmp, path)
 
 
-def fluidd_entry(fluidd_dir, want):
+def fluidd_dir(config_dir):
+    """Where this printer's Fluidd is: DeltaKit Updater and HydraKit, known by
+    their plugin choices, keep it in the home folder."""
+    if any(os.path.exists(os.path.join(config_dir, name)) for name in KIT_FILES):
+        return os.path.expanduser(FLUIDD_HOME)
+    return FLUIDD_ZMOD
+
+
+def fluidd_entry(folder, want):
     """Adds (or, want False, removes) web/fluidd-menu.js in Fluidd's
     index.html. A Fluidd update replaces that file, so this runs again after
     each one. Browsers keep index.html until its revision in Fluidd's service
     worker (sw.js) changes, so that follows. Another plugin's script there
     (zmod_update_all) stays. Returns what it did, "" if nothing."""
-    index = os.path.join(fluidd_dir, "index.html")
+    index = os.path.join(folder, "index.html")
     try:
         with open(index, encoding="utf-8", newline="") as f:
             html = f.read()
-    except FileNotFoundError:
+    except (FileNotFoundError, PermissionError):     # not this printer's
         return ""
     if want:
         if MENU_TAG in html:
@@ -132,7 +142,7 @@ def fluidd_entry(fluidd_dir, want):
     if new == html:
         return ""
     _replace(index, new)
-    sw = os.path.join(fluidd_dir, "sw.js")
+    sw = os.path.join(folder, "sw.js")
     if os.path.exists(sw):
         with open(sw, encoding="utf-8", newline="") as f:
             old = f.read()
@@ -160,6 +170,7 @@ class HelixPluginsWeb:
             # Moonraker before 0.9 can't serve a page from a component.
             logging.info("%s this Moonraker can't serve the page", LOG)
             sidebar_link = False
+        config_dir = ""
         try:
             config_dir = self.server.lookup_component("file_manager").get_directory("config")
             done = sidebar_entry(config_dir, sidebar_link) if config_dir else ""
@@ -168,12 +179,13 @@ class HelixPluginsWeb:
         except Exception as e:
             logging.info("%s sidebar link: %s", LOG, e)
         self.sidebar_link = sidebar_link
+        self.fluidd = fluidd_dir(config_dir or "")
         self._fluidd()
         self.server.register_event_handler("update_manager:update_response", self._on_update)
 
     def _fluidd(self):
         try:
-            done = fluidd_entry(FLUIDD_DIR, self.sidebar_link)
+            done = fluidd_entry(self.fluidd, self.sidebar_link)
             if done:
                 logging.info("%s %s", LOG, done)
         except Exception as e:
@@ -209,6 +221,6 @@ if __name__ == "__main__":
     import sys
     if len(sys.argv) != 3 or sys.argv[1] != "remove-sidebar":
         sys.exit("usage: helix_plugins_web.py remove-sidebar CONFIG_DIR")
-    for result in (sidebar_entry(sys.argv[2], False), fluidd_entry(FLUIDD_DIR, False)):
+    for result in (sidebar_entry(sys.argv[2], False), fluidd_entry(fluidd_dir(sys.argv[2]), False)):
         if result:
             print("helix-plugin-manager: %s" % result)

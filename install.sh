@@ -13,6 +13,9 @@
 #   FLSun T1 (DeltaKit Updater): ENABLE_PLUGIN NAME=helix-plugin-manager, or
 #       helix-plugin-manager: yes in deltakit_plugins.cfg. DeltaKit Updater runs
 #       this as pi and adds the update manager entry itself.
+#   Sovol M1D (HydraKit): ENABLE_PLUGIN NAME=helix-plugin-manager, or
+#       helix-plugin-manager: yes in hydrakit_plugins.cfg. HydraKit runs this
+#       as the printer's user and adds the update manager entry itself.
 #   Snapmaker U1 (paxx12's Extended Firmware): run it as root. It also
 #       links the paxx_settings Moonraker component (paxx/paxx_settings.py),
 #       which passes Firmware Config's settings to the screen, adds
@@ -23,7 +26,7 @@
 #       which a reboot keeps. A firmware update removes the component link
 #       and the action: run this again.
 #
-# On all three it also adds the manager's web page to Moonraker (moonraker/):
+# On all of them it also adds the manager's web page to Moonraker (moonraker/):
 # http://<printer>/server/helix_plugins/page
 #
 # Running it again is safe. Then turn the plugin on in HelixScreen:
@@ -66,8 +69,10 @@ else
     # DeltaKit rename)
     if [ -f "$CONFIG_DIR/deltakit_plugins.cfg" ] || [ -f "$CONFIG_DIR/flsun_plugins.cfg" ]; then
         PLATFORM=flsun
+    elif [ -f "$CONFIG_DIR/hydrakit_plugins.cfg" ]; then
+        PLATFORM=hydrakit
     else
-        die "no Zmod, DeltaKit Updater or Snapmaker U1 Extended Firmware found: this plugin switches their plugins (on Kiln OS use Settings > Printer > Plugins)"
+        die "no Zmod, DeltaKit Updater, HydraKit or Snapmaker U1 Extended Firmware found: this plugin switches their plugins (on Kiln OS use Settings > Printer > Plugins)"
     fi
 fi
 [ -d "$CONFIG_DIR" ] || die "$CONFIG_DIR not found (set PRINTER_DATA or CONFIG_DIR)"
@@ -145,7 +150,7 @@ case "$PLATFORM" in
     zmod)
         WEB=$(sh "$REPO/moonraker/zmod.sh" install) || WEB=failed
         ;;
-    flsun)
+    flsun|hydrakit)
         ln -sfn "$REPO/moonraker/$WEB_CONF" "$CONFIG_REAL/$WEB_CONF"
         WEB=$(sh "$REPO/moonraker/link.sh" install "$HOME/moonraker" "$CONFIG_REAL/moonraker.conf" "$WEB_CONF") || WEB=failed
         ;;
@@ -158,7 +163,7 @@ case "$WEB" in
     failed) msg "the web page was not added (the screen plugin works without it)" ;;
     *changed)
         case "$PLATFORM" in
-            flsun) restart_moonraker sudo -n systemctl restart moonraker ;;
+            flsun|hydrakit) restart_moonraker sudo -n systemctl restart moonraker ;;
             paxx) restart_moonraker /etc/init.d/S61moonraker restart ;;
             *) msg "the web page starts when Moonraker restarts (reboot, or restart Moonraker in Mainsail or Fluidd)" ;;
         esac

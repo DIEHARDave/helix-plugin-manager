@@ -2,7 +2,7 @@
 // above Settings, that opens the plugin page in a new tab. Fluidd has no file
 // for links of your own (Mainsail has navi.json), so
 // moonraker/components/helix_plugins_web.py adds this script to Fluidd's
-// index.html on Zmod. The button is a copy of Fluidd's Settings button, so it
+// index.html on Zmod, DeltaKit and HydraKit. The button is a copy of Fluidd's Settings button, so it
 // looks like the others. Settings has to stay the last one: Kiln OS's own
 // button finds its place the same way. If Fluidd changes its side bar,
 // nothing is added.

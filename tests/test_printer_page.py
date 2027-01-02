@@ -92,9 +92,10 @@ class FluiddBase(Base):
         self.fluidd = self.tmp / "fluidd"
         self.fluidd.mkdir()
         self.unpack()
-        before = web.FLUIDD_DIR
-        self.addCleanup(setattr, web, "FLUIDD_DIR", before)
-        web.FLUIDD_DIR = str(self.fluidd)
+        for name in ("FLUIDD_ZMOD", "FLUIDD_HOME"):
+            self.addCleanup(setattr, web, name, getattr(web, name))
+        web.FLUIDD_ZMOD = str(self.fluidd)
+        web.FLUIDD_HOME = str(self.tmp / "none")
 
     def unpack(self, tags=""):
         (self.fluidd / "index.html").write_text(INDEX % tags)
@@ -169,6 +170,17 @@ class Component(FluiddBase):
         self.assertNotIn(web.MENU_TAG, self.index())
         event({"application": "fluidd", "complete": True})
         self.assertIn(web.MENU_TAG, self.index())
+
+    def test_fluidd_in_the_home_folder(self):
+        web.FLUIDD_HOME, web.FLUIDD_ZMOD = web.FLUIDD_ZMOD, web.FLUIDD_HOME
+        web.load_component(Server(str(self.config)))
+        self.assertNotIn(web.MENU_TAG, self.index())    # another printer's ~/fluidd
+        for name in web.KIT_FILES:
+            self.unpack()
+            (self.config / name).write_text("[plugins]\n")
+            web.load_component(Server(str(self.config)))
+            self.assertIn(web.MENU_TAG, self.index(), name)
+            (self.config / name).unlink()
 
     def test_old_moonraker_gets_no_link(self):
         web.load_component(Server(str(self.config), old=True))

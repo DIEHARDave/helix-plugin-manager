@@ -1,7 +1,7 @@
 #!/bin/sh
 # Helix Plugins Manager for HelixScreen: remove the link install.sh made.
-# DISABLE_PLUGIN NAME=helix-plugin-manager runs this (Zmod and
-# DeltaKit Updater). On the Snapmaker U1 (run it as root) it also removes the
+# DISABLE_PLUGIN NAME=helix-plugin-manager runs this (Zmod, DeltaKit Updater
+# and HydraKit). On the Snapmaker U1 (run it as root) it also removes the
 # paxx_settings component and its config, and restarts Moonraker. The
 # clone, and the plugin's settings in HelixScreen, stay.
 
@@ -13,7 +13,7 @@ ID=plugin-manager
 REPO=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 
 PAXX=no
-PLATFORM=flsun
+PLATFORM=home       # DeltaKit Updater and HydraKit
 if [ -n "${CONFIG_DIR:-}" ]; then
     PLATFORM=custom
 elif [ -f /usr/local/bin/firmware-config.py ] && [ -d /home/lava/printer_data/config ]; then
@@ -35,12 +35,12 @@ elif [ -e "$TARGET" ]; then
     printf '%s: %s is not install.sh'"'"'s link; left alone\n' "$NAME" "$TARGET"
 fi
 
-# The web page (moonraker/). On Zmod and DeltaKit, Moonraker serves it until
+# The web page (moonraker/). On Zmod, DeltaKit and HydraKit, Moonraker serves it until
 # its next restart.
 WEB_CONF=helix-plugins-web.conf
 case "$PLATFORM" in
     zmod) sh "$REPO/moonraker/zmod.sh" remove || true ;;
-    flsun)
+    home)
         sh "$REPO/moonraker/link.sh" remove "$HOME/moonraker" "$CONFIG_DIR/moonraker.conf" "$WEB_CONF" "$CONFIG_DIR" || true
         if [ -L "$CONFIG_DIR/$WEB_CONF" ]; then rm "${CONFIG_DIR:?}/${WEB_CONF:?}"; fi
         ;;

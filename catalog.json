@@ -37,6 +37,7 @@
       "printer": {
         "zmod": "printwarden",
         "flsun": "printwarden-klipper",
+        "hydrakit": "printwarden-klipper",
         "u1": "printwarden-klipper",
         "kiln": "printwarden"
       },
@@ -67,6 +68,7 @@
       "printer": {
         "zmod": "lanetag_klipper",
         "flsun": "lanetag-klipper",
+        "hydrakit": "lanetag-klipper",
         "u1": "lanetag-klipper",
         "kiln": "lanetag_klipper"
       },

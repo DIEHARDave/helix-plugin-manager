@@ -21,10 +21,11 @@ It works with the printer's own plugin manager:
 |---|---|---|
 | Zmod (AD5M, AD5X, Creator 5 Pro) | Zmod | Runs Zmod's `ENABLE_PLUGIN NAME=<name>` / `DISABLE_PLUGIN NAME=<name>`, as if typed in the console. Zmod restarts Klipper after each change. |
 | DeltaKit | [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater) | Sets the plugin to yes or no in `deltakit_plugins.cfg` through DeltaKit Updater's `server.deltakit.set`. DeltaKit Updater installs or removes it in the background, after any print. |
+| Sovol M1D | [HydraKit](https://github.com/DIEHARDave/hydrakit) | The same through HydraKit's `server.hydrakit.set`, in `hydrakit_plugins.cfg`. Not tried on a real M1D yet. |
 | Snapmaker U1 | [Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware)'s Firmware Config | Picks another option for a Firmware Config setting, through this plugin's `paxx_settings` Moonraker component. Firmware Config runs that option's script in the background, as its web page does. |
 | Kiln OS | Kiln | Not from here: Kiln's screen has Settings > Printer > Plugins. The page opens on the HelixScreen tab and has no Software tab. |
 
-HelixScreen itself (`helixscreen`) and DeltaKit Updater (`deltakit-updater`) are never listed and can never be switched from this screen. This plugin (`helix-plugin-manager`) is listed as "On (this screen)" but can't be turned off from here either. Use the `PLUGINS` window in Mainsail or Fluidd for both.
+HelixScreen itself (`helixscreen`), DeltaKit Updater (`deltakit-updater`) and HydraKit are never listed and can never be switched from this screen. This plugin (`helix-plugin-manager`) is listed as "On (this screen)" but can't be turned off from here either. Use the `PLUGINS` window in Mainsail or Fluidd for both.
 
 ## Install from your browser (no SSH)
 
@@ -32,7 +33,7 @@ HelixScreen itself (`helixscreen`) and DeltaKit Updater (`deltakit-updater`) are
 
 - **Printer plugins** finds the printer's plugin manager and uses it: turn plugins on or off, update them (Moonraker's update manager), install more and remove them.
   - **Zmod:** `ENABLE_PLUGIN` / `DISABLE_PLUGIN`. Install adds the plugin's `[update_manager]` section from [the catalog](catalog.json) to `mod_data/user.moonraker.conf` (the old file is kept as `.bak`), then `ENABLE_PLUGIN` downloads it. Remove takes the section out again; only plugins whose section is in `user.moonraker.conf` can be removed here. Zmod's own plugins that are off are hidden unless you tick the box. After an update the page offers Zmod's `REBOOT`. **Show Zmod's own plugins** adds a **Built into Zmod** group (`github.com/ghzserg`: timelapse, recommend, …) under the plugins you added; they come with Zmod, so they are only turned on or off.
-  - **DeltaKit Updater:** its plugin list; Install and Remove set the plugin to yes or no, and DeltaKit Updater does the work in the background.
+  - **DeltaKit Updater and HydraKit:** their plugin list; Install and Remove set the plugin to yes or no, and DeltaKit Updater or HydraKit does the work in the background.
   - **Kiln OS:** Kiln's own `ENABLE_PLUGIN`, `DISABLE_PLUGIN`, `UPDATE_PLUGIN`, `REMOVE_PLUGIN`, and `INSTALL_PLUGIN` from Kiln's signed catalog (our catalog isn't used on Kiln: Kiln installs only from its own).
   - Changes are refused while a print is running or paused. **Check for updates** asks every update source again.
 - **Plugin configurations** links the settings pages the printer's plugins serve: Pushraker's push notifications, LaneTag for Klipper's scale page, and every link in Mainsail's sidebar file (`config/.theme/navi.json`). On a Snapmaker U1 the Extended Firmware's settings page has its own **Firmware Config** button in the top bar.
@@ -45,7 +46,7 @@ HelixScreen itself (`helixscreen`) and DeltaKit Updater (`deltakit-updater`) are
 
 ## The page on the printer
 
-On Zmod, DeltaKit and the Snapmaker U1, installing Helix Plugins Manager also puts this page on the printer itself:
+On Zmod, DeltaKit, HydraKit and the Snapmaker U1, installing Helix Plugins Manager also puts this page on the printer itself:
 
 ```
 http://PRINTER/server/helix_plugins/page
@@ -53,12 +54,12 @@ http://PRINTER/server/helix_plugins/page
 
 It does the same as the page above, for that printer only, and is laid out like a settings page: a menu on the left, a page of rows with switches, and on a phone the menu first, then a page with a back arrow. There is no printer to add, no `cors_domains` and no HTTPS to set up. While a print runs or is paused, the printer plugin buttons are off. The page can't switch itself off or remove itself; the printer's own plugin commands and the screen can.
 
-Mainsail gets a **Printer plugins** entry in its sidebar (`config/.theme/navi.json`). On Zmod, Fluidd gets the same entry above **Settings**: Fluidd has no such file, so the component adds a small script (`web/fluidd-menu.js`) to its `index.html`, at each Moonraker start and after each Fluidd update. Reload Fluidd to see it. On DeltaKit and the U1, Fluidd gets no entry: open the address or bookmark it. To leave the entries out, set `sidebar_link: False` under `[helix_plugins_web]` in `moonraker/helix-plugins-web.conf`.
+Mainsail gets a **Printer plugins** entry in its sidebar (`config/.theme/navi.json`). On Zmod, DeltaKit and HydraKit, Fluidd gets the same entry above **Settings**: Fluidd has no such file, so the component adds a small script (`web/fluidd-menu.js`) to its `index.html`, at each Moonraker start and after each Fluidd update. Reload Fluidd to see it. On the U1, Fluidd gets no entry: open the address or bookmark it. To leave the entries out, set `sidebar_link: False` under `[helix_plugins_web]` in `moonraker/helix-plugins-web.conf`.
 
 A small Moonraker component (`moonraker/components/helix_plugins_web.py`) serves the page. Moonraker has to restart once to load it:
 
 - **Zmod:** the page is there after the next reboot, or after restarting Moonraker in Mainsail or Fluidd. If you updated from a version without the page, run `ENABLE_PLUGIN NAME=helix-plugin-manager` once first: an update alone doesn't run the installer. After an update that changes the component itself (not only the page), reboot: Restart Moonraker keeps the old code loaded.
-- **DeltaKit and the U1:** the installer restarts Moonraker, except during a print.
+- **DeltaKit, HydraKit and the U1:** the installer restarts Moonraker, except during a print.
 
 Kiln OS isn't covered: its plugins are in Kiln's own Settings.
 
@@ -102,6 +103,14 @@ Needs a DeltaKit Updater with the `server.deltakit.list` and `server.deltakit.se
 ### Install on the T1
 
 Run `ENABLE_PLUGIN NAME=helix-plugin-manager` in the console, or set `helix-plugin-manager: yes` in `deltakit_plugins.cfg`.
+
+## Sovol M1D (HydraKit)
+
+It works as on the T1, with the plugins in `hydrakit_plugins.cfg`. The screen needs HydraKit's `helixscreen` plugin; the [page on the printer](#the-page-on-the-printer) works without it.
+
+### Install on the M1D
+
+Run `ENABLE_PLUGIN NAME=helix-plugin-manager` in the console, or set `helix-plugin-manager: yes` in `hydrakit_plugins.cfg`. Needs a HydraKit that lists it.
 
 ## Snapmaker U1 (Extended Firmware)
 
@@ -197,6 +206,7 @@ Once installed, a plugin is listed, turned on and off and updated in its own tab
 |---|---|---|
 | Zmod | Adds the `[update_manager]` section to `mod_data/user.moonraker.conf`, restarts Moonraker (which downloads the clone), then runs `ENABLE_PLUGIN`. Klipper restarts. | `DISABLE_PLUGIN` (runs its uninstall), removes the section, restarts Moonraker and deletes the clone. |
 | FLSun T1 | Turns it on in DeltaKit Updater, which installs it in the background. Needs a DeltaKit Updater that lists it. | Turns it off in DeltaKit Updater, which uninstalls it and deletes the clone. |
+| Sovol M1D | Turns it on in HydraKit, which installs it in the background. Needs a HydraKit that lists it. | Turns it off in HydraKit, which uninstalls it and deletes the clone. |
 | Snapmaker U1 | The Update plugins action downloads it into `/home/lava/printer_data/<name>` and runs its install script. Only plugins the catalog lists for the U1 (see [Plugins for the U1](#plugins-for-the-u1)). | The same action runs its `uninstall.sh` and deletes the folder. Only plugins the catalog lists for the U1. |
 | Kiln OS | Not offered: Kiln installs and updates printer plugins itself (Settings > Printer > Plugins on its screen). Get Plugins lists only HelixScreen plugins there. | (not listed) |
 
@@ -238,12 +248,12 @@ After editing `catalog.json`, run `python tools/make_catalog.py`: it checks ever
 | `entry` | The update source's name: the Moonraker `[update_manager <entry>]` section of the plugin's clone, or on the U1 the folder in `/home/lava/printer_data` that has its `update.sh`. |
 | `title` | The name shown before the plugin is installed. |
 | `about` | One line for the Install dialog: what it does and what it needs. |
-| `printer` | Kind `"printer"` only: its name on each printer. `zmod` = the folder in `mod_data/plugins` (`ENABLE_PLUGIN NAME=`), `flsun` = the DeltaKit Updater registry name, `u1` = the folder in `/home/lava/printer_data` (the U1 installs only names the catalog gives it; `u1_script` sets another update script than `snapmaker_u1/update.sh`), `kiln` = the folder in `/data/ad5x/plugins` (Kiln OS: install instructions only). |
+| `printer` | Kind `"printer"` only: its name on each printer. `zmod` = the folder in `mod_data/plugins` (`ENABLE_PLUGIN NAME=`), `flsun` = the DeltaKit Updater registry name, `hydrakit` = the HydraKit registry name, `u1` = the folder in `/home/lava/printer_data` (the U1 installs only names the catalog gives it; `u1_script` sets another update script than `snapmaker_u1/update.sh`), `kiln` = the folder in `/data/ad5x/plugins` (Kiln OS: install instructions only). |
 | `printer_old` | Kind `"printer"` only, optional: the names it had before a rename, same keys as `printer`. An install still under the old name counts as installed. |
 | `channel` | Kind `"printer"`, Zmod: the update entry's channel, `"stable"` (default: release tags) or `"dev"` (every commit on main). |
 | `community` | `false`: not offered on the Get Plugins tab (the entry still decides where the plugin is listed once installed). |
 | `with` | Kind `"printer"`: ids of `"screen"` entries that Install offers too. They stay separate plugins. Before installing, Helix Plugins Manager writes `config/helixscreen/<id>.screen-offered`, so a printer installer that also installs the screen plugins skips them. |
-| `firmware` | Optional: offer the entry only on these printers: `"zmod"`, `"flsun"` (FLSun T1 with DeltaKit Updater), `"u1"` (Snapmaker U1), `"kiln"` (Kiln OS), `"klipper"` (any other Klipper printer). Leave it out for a plugin that works on any Klipper printer. Helix Plugins Manager 0.4.2 and older ignore it. |
+| `firmware` | Optional: offer the entry only on these printers: `"zmod"`, `"flsun"` (FLSun T1 with DeltaKit Updater), `"hydrakit"` (Sovol M1D with HydraKit), `"u1"` (Snapmaker U1), `"kiln"` (Kiln OS), `"klipper"` (any other Klipper printer). Leave it out for a plugin that works on any Klipper printer. Helix Plugins Manager 0.4.2 and older ignore it. |
 | `requires` | Optional: Klipper objects the printer must have for the entry to be offered, as `printer.objects.list` names them (`"AFC"`, `"temperature_sensor chamber"`). `{"all": [...]}`: every one; `{"any": [...]}`: at least one; both may be given. If Klipper can't be asked, nothing is left out. Helix Plugins Manager 0.4.2 and older ignore it and offer the entry everywhere. |
 | `unless` | Optional: a list of Klipper objects that keep the entry from being offered, for a plugin that another one replaces (`["zmod_afc_full"]`: not while zmod_afc_full is on). Helix Plugins Manager 0.5.1 and older ignore it and offer the entry. |
 | `needs` | Features of Helix Plugins Manager the entry needs. An older Helix Plugins Manager that lacks one leaves the entry out instead of offering what it can't install. None are defined yet. |
