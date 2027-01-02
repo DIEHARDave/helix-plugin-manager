@@ -21,7 +21,7 @@ It works with the printer's own plugin manager:
 |---|---|---|
 | Zmod (AD5M, AD5X, Creator 5 Pro) | Zmod | Runs Zmod's `ENABLE_PLUGIN NAME=<name>` / `DISABLE_PLUGIN NAME=<name>`, as if typed in the console. Zmod restarts Klipper after each change. |
 | DeltaKit | [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater) | Sets the plugin to yes or no in `deltakit_plugins.cfg` through DeltaKit Updater's `server.deltakit.set`. DeltaKit Updater installs or removes it in the background, after any print. |
-| Sovol M1D | [HydraKit](https://github.com/DIEHARDave/hydrakit) | The same through HydraKit's `server.hydrakit.set`, in `hydrakit_plugins.cfg`. Not tried on a real M1D yet. |
+| Sovol M1D | [HydraKit](https://github.com/DIEHARDave/hydrakit) | The same through HydraKit's `server.hydrakit.set`, in `hydrakit_plugins.cfg`. The screen plugin is not tried on a real M1D yet; the web page is. |
 | Snapmaker U1 | [Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware)'s Firmware Config | Picks another option for a Firmware Config setting, through this plugin's `paxx_settings` Moonraker component. Firmware Config runs that option's script in the background, as its web page does. |
 | Kiln OS | Kiln | Not from here: Kiln's screen has Settings > Printer > Plugins. The page opens on the HelixScreen tab and has no Software tab. |
 
