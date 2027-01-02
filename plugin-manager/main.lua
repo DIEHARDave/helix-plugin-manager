@@ -503,6 +503,16 @@ local load_comm  -- the Get Plugins tab (defined below)
 local screen_entries  -- update entries the HelixScreen tab lists (defined below)
 local catalog_load_saved  -- the catalog kept in the database (defined below)
 
+-- Updates one update manager entry. Moonraker 0.9 (the Sovol M1D's) has the
+-- same call as "client".
+local function upgrade_entry(entry)
+    local res, err = rpc("machine.update.upgrade", {name = entry})
+    if not res and tostring(err):lower():find("method not found", 1, true) then
+        return rpc("machine.update.client", {name = entry})
+    end
+    return res, err
+end
+
 -- Moonraker's update manager for the Software tab's plugins (Zmod,
 -- DeltaKit Updater): each plugin's entry (its [update_manager] section) gets
 -- p.update = {entry, from, to} when a newer version is out, or p.upd_note
@@ -1851,7 +1861,7 @@ local function screen_update(id)
     scr_busy = s.entry
     render_screen()
     scr_status:set("Updating " .. s.title .. "...")
-    local ok, err = rpc("machine.update.upgrade", {name = s.entry})
+    local ok, err = upgrade_entry(s.entry)
     scr_busy = nil
     if not ok then
         helix.ui.toast(s.title .. ": " .. tostring(err), "error")
@@ -2700,7 +2710,7 @@ local function sw_run(names)
             busy, p.updating = name, true
             render()
             status:set("Updating " .. p.title .. " to " .. p.update.to .. "...")
-            local ok, err = rpc("machine.update.upgrade", {name = p.update.entry})
+            local ok, err = upgrade_entry(p.update.entry)
             busy, p.updating = nil, nil
             if not ok then
                 failed = failed + 1
