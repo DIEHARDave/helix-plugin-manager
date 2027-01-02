@@ -735,7 +735,7 @@ const PROTECTED = new Set(["helixscreen", "helix-screen", "helix", "flsun_update
 const FW_LABEL = { zmod: "Zmod", deltakit: "DeltaKit Updater", kiln: "Kiln OS", u1: "Snapmaker U1" };
 // The list is read when the page opens, after each change made here, and on
 // Refresh: never in the background.
-const Q = { fw: null, base: "", rows: [], more: [], vinfo: {}, err: "", busy: "", note: "", kilnObj: "kiln_plugins", pending: false, shown: "" };
+const Q = { fw: null, base: "", rows: [], more: [], vinfo: {}, err: "", busy: "", note: "", kilnObj: "kiln_plugins", objects: null, pending: false, shown: "" };
 
 async function cfgText(base, path) {
   const r = await fetch(base + "/server/files/config/" + encPath(path), { cache: "no-store", signal: AbortSignal.timeout(10000) });
@@ -826,7 +826,15 @@ async function waitMoonraker(base, say) {
 }
 function catalogFor(fw) {
   const key = fw === "deltakit" ? "flsun" : fw;
-  return (P.catalog || []).filter((k) => k.kind === "printer" && k.printer && typeof k.printer[key] === "string");
+  return (P.catalog || []).filter((k) => k.kind === "printer" && k.printer && typeof k.printer[key] === "string" && offered(k));
+}
+// Whether this printer's Klipper has what the entry's `requires` asks for and
+// nothing its `unless` names (the screen plugin's has_required). When Klipper
+// can't be asked, nothing is left out.
+function offered(k) {
+  const has = Q.objects, req = k.requires || {};
+  if (!has) return true;
+  return !(k.unless || []).some((o) => has.has(o)) && (req.all || []).every((o) => has.has(o)) && (!req.any || req.any.some((o) => has.has(o)));
 }
 
 // DeltaKit Updater's API: /server/deltakit/, or before its v0.9.3 only
@@ -866,6 +874,10 @@ async function readPrinterPlugins(quiet = false) {
   try { await mrJson(base, "/server/info"); }
   catch (e) { Q.err = `Could not reach Moonraker at ${base} (${e.message}). If the printer is on, add ${location.origin} to [authorization] cors_domains in its moonraker.conf and restart Moonraker.`; renderPrinter(); return; }
   if (!quiet || !Q.fw) Q.fw = await detectFirmware(base);
+  // While Klipper restarts it can't be asked: a re-read keeps the last answer.
+  const ol = await soft(mrJson(base, "/printer/objects/list"));
+  if (base !== Q.base) return;
+  if (ol && ol.objects) Q.objects = new Set(ol.objects); else if (!quiet) Q.objects = null;
   Q.vinfo = ((await soft(mrJson(base, "/machine/update/status", 15000))) || {}).version_info || {};
   if (base !== Q.base) return;
   try {

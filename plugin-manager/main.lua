@@ -1346,6 +1346,16 @@ local function catalog_entry(e)
             if key ~= "all" and key ~= "any" then return nil, "requires." .. tostring(key) .. " needs a newer Helix Plugins Manager" end
         end
     end
+    if e.unless ~= nil then
+        -- Klipper objects that keep the entry from being offered: a plugin
+        -- that takes this one's place is on.
+        if type(e.unless) ~= "table" or #e.unless == 0 then return nil, "bad unless" end
+        k.unless = {}
+        for _, o in ipairs(e.unless) do
+            if not (plain(o, 64) and o:match("^[%w_%.%- ]+$")) then return nil, "bad unless" end
+            k.unless[#k.unless + 1] = o
+        end
+    end
     return k
 end
 
@@ -1378,10 +1388,15 @@ local function for_firmware(k)
     return false
 end
 
--- Whether the printer has what the entry's "requires" asks for.
+-- Whether the printer has what the entry's "requires" asks for, and nothing
+-- its "unless" names.
 local function has_required(k, objs)
+    if not objs then return true end
+    for _, o in ipairs(k.unless or {}) do
+        if objs[o] then return false end
+    end
     local req = k.requires
-    if not req or not objs then return true end
+    if not req then return true end
     for _, o in ipairs(req.all or {}) do
         if not objs[o] then return false end
     end

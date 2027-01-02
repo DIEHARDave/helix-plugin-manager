@@ -128,7 +128,10 @@
       "about": "Additions to Zmod's built-in AFC (AD5X, Creator 5): lane data for OrcaSlicer, the Creator 5 lane map, lane spools that survive reboots.",
       "printer": {
         "zmod": "zmod_afcplus"
-      }
+      },
+      "unless": [
+        "zmod_afc_full"
+      ]
     },
     {
       "id": "zmod-afc-full",
@@ -148,7 +151,13 @@
       "about": "Wired Ethernet for the Creator 5 Pro with an RTL8153 USB gigabit adapter. Creator 5 Pro only.",
       "printer": {
         "zmod": "c5_usbnic"
-      }
+      },
+      "requires": {
+        "all": [
+          "mcu eheaterboard"
+        ]
+      },
+      "note": "mcu eheaterboard: only the Creator 5's Klipper has this board"
     },
     {
       "id": "zmod-update-all",

@@ -34,7 +34,7 @@ NAME = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 PATH = re.compile(r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
 FEATURE = re.compile(r"^[a-z0-9_]{1,32}$")
 KEYS = ["id", "kind", "title", "repo", "path", "entry", "about", "printer", "printer_old", "with",
-        "channel", "community", "firmware", "requires", "needs", "note"]
+        "channel", "community", "firmware", "requires", "unless", "needs", "note"]
 FIRMWARE = ("zmod", "flsun", "u1", "kiln", "klipper")
 OBJECT = re.compile(r"^[A-Za-z0-9_. -]{1,64}$")
 
@@ -100,6 +100,9 @@ def check_entry(e):
                 and all(isinstance(l, list) and l and all(isinstance(o, str) and OBJECT.match(o) for o in l)
                         for l in r.values())):
             bad.append('requires: {"all": [...], "any": [...]}, each a list of Klipper object names')
+    if "unless" in e and not (isinstance(e["unless"], list) and e["unless"]
+                              and all(isinstance(o, str) and OBJECT.match(o) for o in e["unless"])):
+        bad.append("unless: a list of Klipper object names")
     if "needs" in e and not (isinstance(e["needs"], list) and all(isinstance(x, str) and FEATURE.match(x)
                                                                   for x in e["needs"])):
         bad.append("needs: a list of feature names")
