@@ -53,7 +53,7 @@ http://PRINTER/server/helix_plugins/page
 
 It does the same as the page above, for that printer only, and is laid out like a settings page: a menu on the left, a page of rows with switches, and on a phone the menu first, then a page with a back arrow. There is no printer to add, no `cors_domains` and no HTTPS to set up. While a print runs or is paused, the printer plugin buttons are off. The page can't switch itself off or remove itself; the printer's own plugin commands and the screen can.
 
-Mainsail gets a **Printer plugins** entry in its sidebar (`config/.theme/navi.json`). Fluidd has no such file, so there open the address or bookmark it. To leave the entry out, set `sidebar_link: False` under `[helix_plugins_web]` in `moonraker/helix-plugins-web.conf`.
+Mainsail gets a **Printer plugins** entry in its sidebar (`config/.theme/navi.json`). On Zmod, Fluidd gets the same entry above **Settings**: Fluidd has no such file, so the component adds a small script (`web/fluidd-menu.js`) to its `index.html`, at each Moonraker start and after each Fluidd update. Reload Fluidd to see it. On DeltaKit and the U1, Fluidd gets no entry: open the address or bookmark it. To leave the entries out, set `sidebar_link: False` under `[helix_plugins_web]` in `moonraker/helix-plugins-web.conf`.
 
 A small Moonraker component (`moonraker/components/helix_plugins_web.py`) serves the page. Moonraker has to restart once to load it:
 

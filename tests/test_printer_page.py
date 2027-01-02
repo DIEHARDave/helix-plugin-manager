@@ -2,6 +2,7 @@
 folder, and the component with a stand-in server. Needs sh, so Linux or macOS
 (on Windows: WSL). Run: python3 tests/test_printer_page.py"""
 import asyncio
+import hashlib
 import importlib.util
 import json
 import pathlib
@@ -80,9 +81,53 @@ class Sidebar(Base):
         self.assertEqual(self.navi.read_text(), "[{} {}]")
 
 
+INDEX = "<html><head><title>fluidd</title>%s</head><body></body></html>\n"
+OTHER_TAG = '<!-- zmod_update_all --><script src="/zmod_update_all.js?v=1" defer></script>'
+SW = 'x([{"revision":"%s","url":"index.html"},{"revision":null,"url":"assets/a.js"}])'
+
+
+class FluiddBase(Base):
+    def setUp(self):
+        super().setUp()
+        self.fluidd = self.tmp / "fluidd"
+        self.fluidd.mkdir()
+        self.unpack()
+        before = web.FLUIDD_DIR
+        self.addCleanup(setattr, web, "FLUIDD_DIR", before)
+        web.FLUIDD_DIR = str(self.fluidd)
+
+    def unpack(self, tags=""):
+        (self.fluidd / "index.html").write_text(INDEX % tags)
+        (self.fluidd / "sw.js").write_text(SW % "0123abcd")
+
+    def index(self):
+        return (self.fluidd / "index.html").read_text()
+
+
+class Fluidd(FluiddBase):
+    def test_add_twice_then_remove(self):
+        self.unpack(OTHER_TAG)
+        self.assertIn("added", web.fluidd_entry(str(self.fluidd), True))
+        self.assertEqual(self.index(), INDEX % (OTHER_TAG + web.MENU_TAG))
+        rev = hashlib.md5(self.index().encode()).hexdigest()
+        self.assertEqual((self.fluidd / "sw.js").read_text(), SW % rev)
+        self.assertEqual(web.fluidd_entry(str(self.fluidd), True), "")
+        self.assertIn("removed", web.fluidd_entry(str(self.fluidd), False))
+        self.assertEqual(self.index(), INDEX % OTHER_TAG)
+        self.assertEqual(web.fluidd_entry(str(self.fluidd), False), "")
+        self.assertEqual(sorted(p.name for p in self.fluidd.iterdir()), ["index.html", "sw.js"])
+
+    def test_no_fluidd(self):
+        self.assertEqual(web.fluidd_entry(str(self.tmp / "none"), True), "")
+
+
 class Server:
     def __init__(self, config_dir, old=False):
         self.config_dir, self.old, self.endpoints = config_dir, old, {}
+        self.events = {}
+
+    def register_event_handler(self, event, callback):
+        self.events[event] = callback
 
     def register_endpoint(self, path, types, callback, **options):
         if self.old and options:
@@ -103,7 +148,7 @@ class Server:
         return default
 
 
-class Component(Base):
+class Component(FluiddBase):
     def test_serves_the_page(self):
         server = Server(str(self.config))
         web.load_component(server)
@@ -111,10 +156,24 @@ class Component(Base):
         self.assertEqual((types, options["wrap_result"]), (["GET"], False))
         self.assertEqual(asyncio.run(callback(None)), (ROOT / "web/index.html").read_text("utf-8"))
         self.assertTrue(self.navi.exists())
+        types, callback, options = server.endpoints[web.MENU_PATH]
+        self.assertEqual(asyncio.run(callback(None)), (ROOT / "web/fluidd-menu.js").read_text("utf-8"))
+
+    def test_fluidd_update_gets_the_link_back(self):
+        server = Server(str(self.config))
+        web.load_component(server)
+        self.assertIn(web.MENU_TAG, self.index())
+        self.unpack()                       # a Fluidd update
+        event = server.events["update_manager:update_response"]
+        event({"application": "fluidd", "complete": False})
+        self.assertNotIn(web.MENU_TAG, self.index())
+        event({"application": "fluidd", "complete": True})
+        self.assertIn(web.MENU_TAG, self.index())
 
     def test_old_moonraker_gets_no_link(self):
         web.load_component(Server(str(self.config), old=True))
         self.assertFalse(self.navi.exists())
+        self.assertNotIn(web.MENU_TAG, self.index())
 
 
 if __name__ == "__main__":

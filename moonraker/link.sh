@@ -9,7 +9,7 @@
 # MOONRAKER_DIR: Moonraker's checkout (components/ or moonraker/components/
 # inside). CONF_FILE: the Moonraker config file that gets the line
 # "[include INCLUDE]". CONFIG_DIR (remove): the config folder, for the
-# Mainsail sidebar entry the component added.
+# sidebar entries the component added.
 # Moonraker loads the page at its next start. The last line printed is
 # "changed" when Moonraker has to restart for it.
 

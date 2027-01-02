@@ -1,6 +1,7 @@
 # Helix Plugins Manager's web page, served by the printer: web/index.html at
 # /server/helix_plugins/page, and a "Printer plugins" entry in Mainsail's
-# sidebar (config/.theme/navi.json).
+# sidebar (config/.theme/navi.json) and, on Zmod, in Fluidd's (a script in its
+# index.html).
 #
 # The page does the work itself, through Moonraker's own API. This component
 # only serves it, and reads the file for each request, so an updated page
@@ -9,18 +10,25 @@
 #
 # [helix_plugins_web]
 # sidebar_link: True
-#   False: no entry in Mainsail's sidebar (and an existing one is removed).
+#   False: no entry in Mainsail's or Fluidd's sidebar (and an existing one is
+#   removed).
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
+import hashlib
 import json
 import logging
 import os
+import re
 import subprocess
 
 LOG = "helix_plugins_web:"
 PLUGIN_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 PAGE = os.path.join(PLUGIN_DIR, "web", "index.html")
 PAGE_PATH = "/server/helix_plugins/page"
+MENU = os.path.join(PLUGIN_DIR, "web", "fluidd-menu.js")
+MENU_PATH = "/server/helix_plugins/fluidd-menu.js"
+MENU_TAG = '<!-- helix_plugins --><script src="%s" defer></script>' % MENU_PATH
+FLUIDD_DIR = "/root/fluidd"       # Zmod's, as its Moonraker sees it
 NAVI_TITLE = "Printer plugins"
 # mdi-puzzle
 NAVI_ICON = ("M20.5,11H19V7C19,5.89 18.1,5 17,5H13V3.5A2.5,2.5 0 0,0 10.5,1A2.5,2.5 0 0,0 "
@@ -95,6 +103,46 @@ def sidebar_entry(config_dir, want):
     return "Mainsail sidebar link %s %s" % ("added to" if want else "removed from", navi)
 
 
+def _replace(path, text):
+    tmp = path + ".hpm-tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    os.chmod(tmp, os.stat(path).st_mode & 0o777)
+    os.replace(tmp, path)
+
+
+def fluidd_entry(fluidd_dir, want):
+    """Adds (or, want False, removes) web/fluidd-menu.js in Fluidd's
+    index.html. A Fluidd update replaces that file, so this runs again after
+    each one. Browsers keep index.html until its revision in Fluidd's service
+    worker (sw.js) changes, so that follows. Another plugin's script there
+    (zmod_update_all) stays. Returns what it did, "" if nothing."""
+    index = os.path.join(fluidd_dir, "index.html")
+    try:
+        with open(index, encoding="utf-8", newline="") as f:
+            html = f.read()
+    except FileNotFoundError:
+        return ""
+    if want:
+        if MENU_TAG in html:
+            return ""
+        new = html.replace("</head>", MENU_TAG + "</head>", 1)
+    else:
+        new = html.replace(MENU_TAG, "")
+    if new == html:
+        return ""
+    _replace(index, new)
+    sw = os.path.join(fluidd_dir, "sw.js")
+    if os.path.exists(sw):
+        with open(sw, encoding="utf-8", newline="") as f:
+            old = f.read()
+        rev = hashlib.md5(new.encode()).hexdigest()
+        text = re.sub(r'(\{"revision":")[0-9a-f]*(","url":"index\.html")', r"\g<1>%s\g<2>" % rev, old)
+        if text != old:
+            _replace(sw, text)
+    return "Fluidd sidebar link %s %s" % ("added to" if want else "removed from", index)
+
+
 class HelixPluginsWeb:
     def __init__(self, config):
         self.server = config.get_server()
@@ -105,6 +153,9 @@ class HelixPluginsWeb:
             self.server.register_endpoint(
                 PAGE_PATH, ["GET"], self._ep_page, transports=["http"], wrap_result=False,
                 content_type="text/html; charset=UTF-8", auth_required=False)
+            self.server.register_endpoint(
+                MENU_PATH, ["GET"], self._ep_menu, transports=["http"], wrap_result=False,
+                content_type="text/javascript; charset=UTF-8", auth_required=False)
         except TypeError:
             # Moonraker before 0.9 can't serve a page from a component.
             logging.info("%s this Moonraker can't serve the page", LOG)
@@ -116,6 +167,29 @@ class HelixPluginsWeb:
                 logging.info("%s %s", LOG, done)
         except Exception as e:
             logging.info("%s sidebar link: %s", LOG, e)
+        self.sidebar_link = sidebar_link
+        self._fluidd()
+        self.server.register_event_handler("update_manager:update_response", self._on_update)
+
+    def _fluidd(self):
+        try:
+            done = fluidd_entry(FLUIDD_DIR, self.sidebar_link)
+            if done:
+                logging.info("%s %s", LOG, done)
+        except Exception as e:
+            logging.info("%s Fluidd sidebar link: %s", LOG, e)
+
+    def _on_update(self, response):
+        # Any finished update: it may have been Fluidd's.
+        if self.sidebar_link and response.get("complete"):
+            self._fluidd()
+
+    async def _ep_menu(self, web_request):
+        try:
+            with open(MENU, encoding="utf-8") as f:
+                return f.read()
+        except OSError:
+            return ""
 
     async def _ep_page(self, web_request):
         try:
@@ -135,6 +209,6 @@ if __name__ == "__main__":
     import sys
     if len(sys.argv) != 3 or sys.argv[1] != "remove-sidebar":
         sys.exit("usage: helix_plugins_web.py remove-sidebar CONFIG_DIR")
-    result = sidebar_entry(sys.argv[2], False)
-    if result:
-        print("helix-plugin-manager: %s" % result)
+    for result in (sidebar_entry(sys.argv[2], False), fluidd_entry(FLUIDD_DIR, False)):
+        if result:
+            print("helix-plugin-manager: %s" % result)
